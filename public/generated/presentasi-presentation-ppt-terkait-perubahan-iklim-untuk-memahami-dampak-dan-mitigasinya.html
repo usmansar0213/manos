@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Perubahan Iklim: Dampak & Mitigasi</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Segoe UI',Arial,sans-serif; background:#0b1020; display:flex; align-items:center; justify-content:center; min-height:100vh; }
+  .deck { position:relative; width:96vw; max-width:1280px; aspect-ratio:16/9; background:#101830; border-radius:12px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  .slide { position:absolute; inset:0; padding:60px 80px; display:none; flex-direction:column; justify-content:center; color:#eaf0ff; background:linear-gradient(135deg,#101830 0%,#16264a 100%); }
+  .slide.active { display:flex; animation:fade .4s ease; }
+  @keyframes fade { from{opacity:0; transform:translateY(12px);} to{opacity:1; transform:none;} }
+  h1 { font-size:3em; margin-bottom:.4em; color:#7fd0ff; }
+  h2 { font-size:2.2em; margin-bottom:.6em; color:#7fd0ff; border-left:8px solid #2ecc71; padding-left:.5em; }
+  p, li { font-size:1.25em; line-height:1.6; }
+  ul { margin-left:1.4em; }
+  li { margin-bottom:.5em; }
+  .subtitle { font-size:1.4em; color:#a9c0e8; }
+  .kicker { text-transform:uppercase; letter-spacing:3px; color:#2ecc71; font-size:.9em; margin-bottom:1em; }
+  .cols { display:flex; gap:40px; }
+  .col { flex:1; background:rgba(255,255,255,.06); border-radius:10px; padding:24px; }
+  .col h3 { color:#2ecc71; margin-bottom:.5em; font-size:1.3em; }
+  .stat { font-size:2.6em; font-weight:bold; color:#ffcf5c; }
+  .controls { position:absolute; bottom:16px; right:24px; display:flex; gap:10px; z-index:10; }
+  .controls button { background:#2ecc71; border:none; color:#08131f; font-weight:bold; padding:8px 16px; border-radius:6px; cursor:pointer; font-size:.95em; }
+  .controls button:hover { background:#7fd0ff; }
+  .pagenum { position:absolute; bottom:22px; left:28px; color:#7d92bb; font-size:1em; z-index:10; }
+  .bar { position:absolute; top:0; left:0; height:5px; background:#2ecc71; transition:width .3s; z-index:10; }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+  <div class="bar" id="bar"></div>
+
+  <section class="slide active">
+    <div class="kicker">Presentasi Edukasi</div>
+    <h1>Perubahan Iklim</h1>
+    <p class="subtitle">Memahami Dampak dan Strategi Mitigasinya</p>
+    <p style="margin-top:2em;color:#7d92bb;">Disusun untuk kesadaran bersama menuju masa depan berkelanjutan 🌍</p>
+  </section>
+
+  <section class="slide">
+    <h2>Apa Itu Perubahan Iklim?</h2>
+    <ul>
+      <li>Perubahan jangka panjang pada suhu dan pola cuaca global.</li>
+      <li>Dipicu terutama oleh aktivitas manusia sejak era industri.</li>
+      <li>Emisi gas rumah kaca (CO₂, CH₄, N₂O) memerangkap panas di atmosfer.</li>
+      <li>Suhu bumi telah naik ±1,1°C dibanding era pra-industri.</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <h2>Penyebab Utama</h2>
+    <div class="cols">
+      <div class="col"><h3>Energi Fosil</h3><p>Pembakaran batu bara, minyak, dan gas untuk listrik & transportasi.</p></div>
+      <div class="col"><h3>Deforestasi</h3><p>Penebangan hutan mengurangi penyerapan karbon alami.</p></div>
+      <div class="col"><h3>Industri & Pertanian</h3><p>Emisi metana dari peternakan, sawah, dan limbah.</p></div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <h2>Fakta Kunci</h2>
+    <div class="cols">
+      <div class="col"><div class="stat">+1,1°C</div><p>Kenaikan suhu rata-rata global.</p></div>
+      <div class="col"><div class="stat">~3,7 mm/th</div><p>Laju kenaikan permukaan laut.</p></div>
+      <div class="col"><div class="stat">>420 ppm</div><p>Konsentrasi CO₂ tertinggi dalam 800 ribu tahun.</p></div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <h2>Dampak Lingkungan</h2>
+    <ul>
+      <li>Cuaca ekstrem: gelombang panas, banjir, dan kekeringan lebih sering.</li>
+      <li>Mencairnya es kutub dan gletser → kenaikan permukaan laut.</li>
+      <li>Pengasaman laut merusak terumbu karang.</li>
+      <li>Kepunahan spesies dan gangguan ekosistem.</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <h2>Dampak Sosial & Ekonomi</h2>
+    <ul>
+      <li>Gagal panen dan ancaman ketahanan pangan.</li>
+      <li>Krisis air bersih di banyak wilayah.</li>
+      <li>Migrasi iklim dan konflik sumber daya.</li>
+      <li>Kerugian ekonomi triliunan dolar akibat bencana.</li>
+      <li>Risiko kesehatan: penyakit tropis meluas, heat stroke.</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <h2>Mitigasi: Skala Global & Nasional</h2>
+    <ul>
+      <li>Transisi ke energi terbarukan (surya, angin, hidro, panas bumi).</li>
+      <li>Elektrifikasi transportasi dan efisiensi energi.</li>
+      <li>Perlindungan hutan dan reboisasi (solusi berbasis alam).</li>
+      <li>Kebijakan: pajak karbon, Perjanjian Paris, target Net Zero.</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <h2>Mitigasi: Aksi Individu</h2>
+    <div class="cols">
+      <div class="col"><h3>Energi</h3><p>Hemat listrik, gunakan transportasi umum atau sepeda.</p></div>
+      <div class="col"><h3>Konsumsi</h3><p>Kurangi sampah plastik, daur ulang, pilih produk lokal.</p></div>
+      <div class="col"><h3>Advokasi</h3><p>Edukasi lingkungan, dukung kebijakan hijau, tanam pohon.</p></div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <h2>Adaptasi vs Mitigasi</h2>
+    <div class="cols">
+      <div class="col"><h3>Mitigasi</h3><p>Mengurangi penyebab: menekan emisi gas rumah kaca dan menyerap karbon.</p></div>
+      <div class="col"><h3>Adaptasi</h3><p>Menyesuaikan diri: infrastruktur tahan bencana, tanaman tahan kering, sistem peringatan dini.</p></div>
+    </div>
+    <p style="margin-top:1.2em;">Keduanya harus berjalan beriringan untuk masa depan yang tangguh.</p>
+  </section>
+
+  <section class="slide">
+    <h1 style="font-size:2.4em;">Kesimpulan</h1>
+    <ul>
+      <li>Perubahan iklim nyata dan dipicu aktivitas manusia.</li>
+      <li>Dampaknya menyentuh lingkungan, ekonomi, dan kesehatan.</li>
+      <li>Mitigasi butuh aksi kolektif — dari kebijakan hingga individu.</li>
+    </ul>
+    <p class="subtitle" style="margin-top:1.2em;">🌱 Bertindak hari ini, demi bumi esok hari. Terima kasih!</p>
+  </section>
+
+  <div class="pagenum" id="pagenum">1 / 10</div>
+  <div class="controls">
+    <button onclick="prev()">⟨ Prev</button>
+    <button onclick="next()">Next ⟩</button>
+    <button onclick="toggleFS()">⛶ Fullscreen</button>
+    <button onclick="downloadHTML()">⬇ Download HTML</button>
+  </div>
+</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  let idx = 0;
+  function show(i) {
+    idx = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, n) => s.classList.toggle('active', n === idx));
+    document.getElementById('pagenum').textContent = (idx + 1) + ' / ' + slides.length;
+    document.getElementById('bar').style.width = ((idx + 1) / slides.length * 100) + '%';
+  }
+  function next() { show(idx + 1); }
+  function prev() { show(idx - 1); }
+  document.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') next();
+    if (e.key === 'ArrowLeft') prev();
+  });
+  function toggleFS() {
+    if (!document.fullscreenElement) document.getElementById('deck').requestFullscreen();
+    else document.exitFullscreen();
+  }
+  function downloadHTML() {
+    const blob = new Blob([document.documentElement.outerHTML], { type: 'text/html' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'presentasi-perubahan-iklim.html';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+  show(0);
+</script>
+</body>
+</html>

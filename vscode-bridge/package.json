@@ -1,0 +1,41 @@
+{
+  "name": "manos-vscode-bridge",
+  "displayName": "ManOs VS Code Bridge",
+  "description": "Local VS Code API bridge for the ManOs backend.",
+  "version": "0.1.0",
+  "publisher": "manos-local",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": ["Other"],
+  "activationEvents": ["*"],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "manosBridge.restart",
+        "title": "ManOs Bridge: Restart Local Server"
+      },
+      {
+        "command": "manosBridge.status",
+        "title": "ManOs Bridge: Show Status"
+      }
+    ],
+    "configuration": {
+      "title": "ManOs VS Code Bridge",
+      "properties": {
+        "manosBridge.port": {
+          "type": "number",
+          "default": 8787,
+          "description": "Localhost port for the ManOs VS Code bridge."
+        },
+        "manosBridge.token": {
+          "type": "string",
+          "default": "",
+          "description": "Optional bearer token required by the bridge. Leave empty for local development."
+        }
+      }
+    }
+  }
+}

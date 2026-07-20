@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Form PPDB SDN Cilangkap Jakarta Timur</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #eef4f8;
+      color: #1b2733;
+      font-family: "Segoe UI", Arial, sans-serif;
+      padding: 32px 16px;
+    }
+
+    .page {
+      width: min(920px, 100%);
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #d9e3ea;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(28, 51, 71, 0.12);
+    }
+
+    header {
+      background: #0f5f7d;
+      color: #ffffff;
+      padding: 28px;
+      display: grid;
+      grid-template-columns: 64px 1fr;
+      gap: 18px;
+      align-items: center;
+    }
+
+    .logo {
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: #ffffff;
+      color: #0f5f7d;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 20px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(24px, 3vw, 34px);
+      line-height: 1.1;
+    }
+
+    header p {
+      margin: 8px 0 0;
+      color: #d9f1fa;
+    }
+
+    form {
+      padding: 28px;
+    }
+
+    fieldset {
+      border: 0;
+      padding: 0;
+      margin: 0 0 30px;
+    }
+
+    legend {
+      width: 100%;
+      color: #0f5f7d;
+      font-weight: 800;
+      font-size: 18px;
+      padding-bottom: 10px;
+      margin-bottom: 18px;
+      border-bottom: 2px solid #d9e3ea;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .field {
+      display: grid;
+      gap: 7px;
+    }
+
+    .full {
+      grid-column: 1 / -1;
+    }
+
+    label {
+      font-size: 14px;
+      font-weight: 700;
+      color: #263948;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      min-height: 44px;
+      border: 1px solid #b8c8d3;
+      border-radius: 7px;
+      padding: 10px 12px;
+      font: inherit;
+      color: #1b2733;
+      background: #fbfdff;
+    }
+
+    textarea {
+      min-height: 86px;
+      resize: vertical;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      outline: 3px solid rgba(15, 95, 125, 0.18);
+      border-color: #0f5f7d;
+      background: #ffffff;
+    }
+
+    .statement {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      padding: 14px;
+      border: 1px solid #d9e3ea;
+      border-radius: 8px;
+      background: #f7fafc;
+    }
+
+    .statement input {
+      width: auto;
+      min-height: auto;
+      margin-top: 3px;
+    }
+
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 12px;
+      border-top: 1px solid #d9e3ea;
+      padding-top: 22px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 7px;
+      padding: 13px 18px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .secondary {
+      background: #e8eef2;
+      color: #263948;
+    }
+
+    .primary {
+      background: #0f5f7d;
+      color: #ffffff;
+    }
+
+    @media (max-width: 720px) {
+      body {
+        padding: 16px 10px;
+      }
+
+      header {
+        grid-template-columns: 1fr;
+        text-align: center;
+      }
+
+      .logo {
+        margin: 0 auto;
+      }
+
+      form {
+        padding: 20px;
+      }
+
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .actions {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div class="logo">SD</div>
+      <div>
+        <h1>Formulir Pendaftaran Siswa Baru</h1>
+        <p>SDN Cilangkap Jakarta Timur - PPDB Tahun Ajaran 2026/2027</p>
+      </div>
+    </header>
+
+    <form>
+      <fieldset>
+        <legend>Data Calon Siswa</legend>
+        <div class="grid">
+          <div class="field">
+            <label for="nama">Nama lengkap</label>
+            <input id="nama" name="nama" required>
+          </div>
+          <div class="field">
+            <label for="nik">NIK</label>
+            <input id="nik" name="nik" inputmode="numeric" maxlength="16" required>
+          </div>
+          <div class="field">
+            <label for="tempat-lahir">Tempat lahir</label>
+            <input id="tempat-lahir" name="tempat_lahir" required>
+          </div>
+          <div class="field">
+            <label for="tanggal-lahir">Tanggal lahir</label>
+            <input id="tanggal-lahir" name="tanggal_lahir" type="date" required>
+          </div>
+          <div class="field">
+            <label for="jenis-kelamin">Jenis kelamin</label>
+            <select id="jenis-kelamin" name="jenis_kelamin" required>
+              <option value="">Pilih jenis kelamin</option>
+              <option>Laki-laki</option>
+              <option>Perempuan</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="agama">Agama</label>
+            <select id="agama" name="agama" required>
+              <option value="">Pilih agama</option>
+              <option>Islam</option>
+              <option>Kristen Protestan</option>
+              <option>Katolik</option>
+              <option>Hindu</option>
+              <option>Buddha</option>
+              <option>Konghucu</option>
+            </select>
+          </div>
+          <div class="field full">
+            <label for="alamat">Alamat sesuai Kartu Keluarga</label>
+            <textarea id="alamat" name="alamat" required></textarea>
+          </div>
+          <div class="field">
+            <label for="kk">Nomor Kartu Keluarga</label>
+            <input id="kk" name="kk" inputmode="numeric" maxlength="16" required>
+          </div>
+          <div class="field">
+            <label for="asal-sekolah">Asal TK/PAUD</label>
+            <input id="asal-sekolah" name="asal_sekolah">
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Data Orang Tua atau Wali</legend>
+        <div class="grid">
+          <div class="field">
+            <label for="nama-ayah">Nama ayah</label>
+            <input id="nama-ayah" name="nama_ayah" required>
+          </div>
+          <div class="field">
+            <label for="nama-ibu">Nama ibu</label>
+            <input id="nama-ibu" name="nama_ibu" required>
+          </div>
+          <div class="field">
+            <label for="pekerjaan-ayah">Pekerjaan ayah</label>
+            <input id="pekerjaan-ayah" name="pekerjaan_ayah">
+          </div>
+          <div class="field">
+            <label for="pekerjaan-ibu">Pekerjaan ibu</label>
+            <input id="pekerjaan-ibu" name="pekerjaan_ibu">
+          </div>
+          <div class="field">
+            <label for="telepon">Nomor HP/WhatsApp</label>
+            <input id="telepon" name="telepon" type="tel" required>
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input id="email" name="email" type="email">
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Jalur Pendaftaran</legend>
+        <div class="grid">
+          <div class="field">
+            <label for="jalur">Pilih jalur</label>
+            <select id="jalur" name="jalur" required>
+              <option value="">Pilih jalur PPDB</option>
+              <option>Zonasi</option>
+              <option>Afirmasi</option>
+              <option>Perpindahan tugas orang tua/wali</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="tanggal-daftar">Tanggal pendaftaran</label>
+            <input id="tanggal-daftar" name="tanggal_daftar" type="date" required>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Pernyataan</legend>
+        <label class="statement">
+          <input type="checkbox" required>
+          <span>Saya menyatakan data yang diisi benar dan siap melengkapi dokumen saat verifikasi.</span>
+        </label>
+      </fieldset>
+
+      <div class="actions">
+        <button class="secondary" type="reset">Reset</button>
+        <button class="primary" type="submit">Kirim Pendaftaran</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

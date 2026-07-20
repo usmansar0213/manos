@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flyer Kopi Senja</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: #f0f0f0;
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px;
+  }
+  .flyer {
+    width: 100%;
+    max-width: 480px;
+    background: linear-gradient(160deg, #1e3c72, #2a5298);
+    color: #fff;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0,0,0,.3);
+  }
+  .header {
+    background: rgba(255,255,255,.1);
+    text-align: center;
+    padding: 28px 24px 32px;
+  }
+  .hero-visual {
+    width: 210px;
+    max-width: 78%;
+    margin: 0 auto 18px;
+    display: block;
+    filter: drop-shadow(0 18px 28px rgba(0,0,0,.22));
+  }
+  .steam {
+    animation: steam 2.8s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .steam.two { animation-delay: .35s; }
+  .steam.three { animation-delay: .7s; }
+  @keyframes steam {
+    0%, 100% { opacity: .35; transform: translateY(4px); }
+    50% { opacity: .95; transform: translateY(-8px); }
+  }
+  .badge {
+    display: inline-block;
+    background: #ffd700;
+    color: #1e3c72;
+    font-weight: 800;
+    font-size: 13px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    letter-spacing: 1px;
+    margin-bottom: 16px;
+  }
+  h1 { font-size: 34px; line-height: 1.2; }
+  .header p { margin-top: 8px; opacity: .88; }
+  .body { padding: 28px 24px; }
+  .item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: rgba(255,255,255,.08);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 12px;
+  }
+  .item .icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: inline-grid;
+    place-items: center;
+    flex: 0 0 30px;
+    background: rgba(255,215,0,.18);
+    color: #ffd700;
+    font-size: 12px;
+    font-weight: 900;
+  }
+  .price { text-align: center; margin: 24px 0; }
+  .price .old { text-decoration: line-through; opacity: .6; font-size: 18px; }
+  .price .new { font-size: 44px; font-weight: 900; color: #ffd700; }
+  .cta {
+    display: block;
+    text-align: center;
+    background: #ffd700;
+    color: #1e3c72;
+    font-weight: 900;
+    font-size: 18px;
+    padding: 16px;
+    border-radius: 10px;
+    text-decoration: none;
+  }
+  .footer {
+    text-align: center;
+    padding: 18px;
+    font-size: 13px;
+    background: rgba(0,0,0,.25);
+  }
+</style>
+</head>
+<body>
+  <div class="flyer">
+    <div class="header">
+      <svg class="hero-visual" viewBox="0 0 260 210" role="img" aria-label="Ilustrasi cangkir kopi dan biji kopi">
+        <defs>
+          <linearGradient id="cup" x1="0" x2="1" y1="0" y2="1">
+            <stop offset="0" stop-color="#fff7c9"/>
+            <stop offset="1" stop-color="#ffd45a"/>
+          </linearGradient>
+          <linearGradient id="bean" x1="0" x2="1" y1="0" y2="1">
+            <stop offset="0" stop-color="#7a3f20"/>
+            <stop offset="1" stop-color="#3a1d10"/>
+          </linearGradient>
+        </defs>
+        <circle cx="130" cy="112" r="86" fill="rgba(255,255,255,.14)"/>
+        <path class="steam" d="M99 52c-16-18 14-28 0-47" fill="none" stroke="#fff7c9" stroke-width="8" stroke-linecap="round"/>
+        <path class="steam two" d="M132 52c-16-18 14-28 0-47" fill="none" stroke="#fff7c9" stroke-width="8" stroke-linecap="round"/>
+        <path class="steam three" d="M165 52c-16-18 14-28 0-47" fill="none" stroke="#fff7c9" stroke-width="8" stroke-linecap="round"/>
+        <ellipse cx="129" cy="179" rx="78" ry="15" fill="rgba(0,0,0,.18)"/>
+        <path d="M67 84h124l-12 74c-3 18-18 31-36 31H115c-18 0-33-13-36-31L67 84z" fill="url(#cup)"/>
+        <ellipse cx="129" cy="85" rx="64" ry="18" fill="#fff6d8"/>
+        <ellipse cx="129" cy="86" rx="49" ry="11" fill="#5b2e17"/>
+        <path d="M190 102h15c19 0 29 12 26 28-3 18-20 29-44 29l4-22c12 0 20-4 22-12 2-7-3-12-13-12h-12z" fill="#ffd45a"/>
+        <ellipse cx="62" cy="144" rx="18" ry="25" fill="url(#bean)" transform="rotate(-28 62 144)"/>
+        <path d="M58 124c10 15 11 27 2 40" fill="none" stroke="#c48955" stroke-width="4" stroke-linecap="round"/>
+        <ellipse cx="205" cy="72" rx="15" ry="21" fill="url(#bean)" transform="rotate(32 205 72)"/>
+        <path d="M200 56c9 12 10 22 3 33" fill="none" stroke="#c48955" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+      <span class="badge">PROMO SPESIAL</span>
+      <h1>Grand Opening<br>Kopi Senja</h1>
+      <p>Nikmati kopi terbaik di kotamu</p>
+    </div>
+    <div class="body">
+      <div class="item"><span class="icon">1+1</span> Beli 1 Gratis 1 semua menu kopi</div>
+      <div class="item"><span class="icon">30%</span> Diskon 30% untuk semua dessert</div>
+      <div class="item"><span class="icon">Wi</span> WiFi cepat dan tempat nyaman</div>
+      <div class="price">
+        <div class="old">Rp 35.000</div>
+        <div class="new">Rp 18.000</div>
+      </div>
+      <a class="cta" href="#">Kunjungi Sekarang</a>
+    </div>
+    <div class="footer">
+      Jl. Melati No. 12, Jakarta | 1-7 Juli 2024 | 0812-3456-7890
+    </div>
+  </div>
+</body>
+</html>

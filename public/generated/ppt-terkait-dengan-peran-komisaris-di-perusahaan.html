@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Peran Komisaris di Perusahaan</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Segoe UI',Arial,sans-serif; background:#111827; color:#e5e7eb; overflow:hidden; }
+  .deck { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+  .stage { position:relative; width:min(96vw, calc(96vh * 16 / 9)); aspect-ratio:16/9; background:#0f172a; border-radius:12px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.6); }
+  .slide { position:absolute; inset:0; display:none; flex-direction:column; justify-content:center; padding:5% 7%; background:linear-gradient(135deg,#0f172a 0%,#1e293b 100%); }
+  .slide.active { display:flex; }
+  .slide::before { content:""; position:absolute; top:0; left:0; width:100%; height:8px; background:linear-gradient(90deg,#2563eb,#06b6d4); }
+  .kicker { color:#38bdf8; font-size:1.1vw; letter-spacing:.25em; text-transform:uppercase; margin-bottom:1em; }
+  h1 { font-size:4vw; color:#f8fafc; line-height:1.15; }
+  h2 { font-size:2.8vw; color:#f8fafc; margin-bottom:.8em; }
+  .subtitle { font-size:1.6vw; color:#94a3b8; margin-top:1em; }
+  ul { list-style:none; }
+  li { font-size:1.5vw; margin:.7em 0; padding-left:1.6em; position:relative; color:#cbd5e1; }
+  li::before { content:"▸"; position:absolute; left:0; color:#38bdf8; }
+  .cols { display:flex; gap:3%; }
+  .card { flex:1; background:rgba(56,189,248,.07); border:1px solid rgba(56,189,248,.25); border-radius:10px; padding:1.4em; }
+  .card h3 { color:#7dd3fc; font-size:1.5vw; margin-bottom:.5em; }
+  .card p, .card li { font-size:1.25vw; }
+  .toolbar { position:fixed; bottom:2vh; left:50%; transform:translateX(-50%); display:flex; gap:10px; align-items:center; z-index:10; }
+  .toolbar button { background:#1e293b; color:#e5e7eb; border:1px solid #334155; border-radius:8px; padding:8px 16px; font-size:14px; cursor:pointer; }
+  .toolbar button:hover { background:#334155; }
+  #counter { font-size:14px; color:#94a3b8; min-width:60px; text-align:center; }
+</style>
+</head>
+<body>
+<div class="deck"><div class="stage" id="stage">
+
+<section class="slide active">
+  <div class="kicker">Tata Kelola Perusahaan</div>
+  <h1>Peran Komisaris di Perusahaan</h1>
+  <p class="subtitle">Pengawasan, Nasihat, dan Penjaga Good Corporate Governance</p>
+</section>
+
+<section class="slide">
+  <h2>Agenda</h2>
+  <ul>
+    <li>Definisi dan dasar hukum Dewan Komisaris</li>
+    <li>Fungsi pengawasan dan pemberian nasihat</li>
+    <li>Tugas, wewenang, dan tanggung jawab</li>
+    <li>Komisaris independen dan komite penunjang</li>
+    <li>Hubungan dengan Direksi dan RUPS</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Definisi & Dasar Hukum</h2>
+  <ul>
+    <li>Dewan Komisaris adalah organ perseroan yang bertugas mengawasi kebijakan pengurusan perusahaan</li>
+    <li>Diatur dalam UU No. 40 Tahun 2007 tentang Perseroan Terbatas</li>
+    <li>Diangkat dan diberhentikan oleh RUPS</li>
+    <li>Menganut sistem two-tier board: Komisaris terpisah dari Direksi</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Fungsi Utama</h2>
+  <div class="cols">
+    <div class="card"><h3>Pengawasan</h3><p>Mengawasi jalannya pengurusan perusahaan oleh Direksi agar sesuai anggaran dasar, hukum, dan kepentingan perseroan.</p></div>
+    <div class="card"><h3>Pemberian Nasihat</h3><p>Memberikan masukan strategis kepada Direksi terkait kebijakan, rencana kerja, dan pengambilan keputusan penting.</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Tugas & Tanggung Jawab</h2>
+  <ul>
+    <li>Menelaah dan menyetujui rencana kerja serta anggaran tahunan</li>
+    <li>Memantau efektivitas manajemen risiko dan pengendalian internal</li>
+    <li>Memastikan kepatuhan terhadap peraturan perundang-undangan</li>
+    <li>Melaporkan hasil pengawasan kepada RUPS</li>
+    <li>Bertanggung jawab secara pribadi bila lalai menjalankan tugas (fiduciary duty)</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Wewenang Komisaris</h2>
+  <ul>
+    <li>Memeriksa dokumen, pembukuan, dan kekayaan perseroan</li>
+    <li>Meminta penjelasan dari Direksi mengenai pengurusan perusahaan</li>
+    <li>Memberhentikan sementara anggota Direksi dengan alasan tertentu</li>
+    <li>Memberikan persetujuan atas tindakan Direksi tertentu sesuai anggaran dasar</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Komisaris Independen</h2>
+  <ul>
+    <li>Tidak memiliki hubungan afiliasi dengan pemegang saham pengendali, Direksi, atau komisaris lain</li>
+    <li>Wajib bagi perusahaan terbuka: minimal 30% dari jumlah Dewan Komisaris (aturan OJK)</li>
+    <li>Menjaga objektivitas dan melindungi kepentingan pemegang saham minoritas</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Komite Penunjang</h2>
+  <div class="cols">
+    <div class="card"><h3>Komite Audit</h3><p>Mengawasi laporan keuangan, audit internal, dan auditor eksternal.</p></div>
+    <div class="card"><h3>Komite Nominasi & Remunerasi</h3><p>Menyusun kriteria calon pengurus dan kebijakan kompensasi.</p></div>
+    <div class="card"><h3>Komite Pemantau Risiko</h3><p>Menilai kerangka manajemen risiko perusahaan.</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Hubungan dengan Direksi & RUPS</h2>
+  <ul>
+    <li>RUPS: mengangkat, memberhentikan, dan menerima laporan Komisaris</li>
+    <li>Direksi: menjalankan pengurusan; Komisaris mengawasi, bukan mengeksekusi</li>
+    <li>Prinsip checks and balances untuk mencegah penyalahgunaan wewenang</li>
+    <li>Komunikasi berkala melalui rapat gabungan Dewan Komisaris–Direksi</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <div class="kicker">Kesimpulan</div>
+  <h2>Komisaris sebagai Penjaga GCG</h2>
+  <ul>
+    <li>Pilar pengawasan dan penasihat strategis perusahaan</li>
+    <li>Menjamin akuntabilitas, transparansi, dan kepatuhan</li>
+    <li>Efektivitas Komisaris menentukan keberlanjutan dan kepercayaan pemangku kepentingan</li>
+  </ul>
+  <p class="subtitle">Terima kasih</p>
+</section>
+
+</div></div>
+
+<div class="toolbar">
+  <button id="prev">◀ Prev</button>
+  <span id="counter">1 / 10</span>
+  <button id="next">Next ▶</button>
+  <button id="fs">⛶ Fullscreen</button>
+  <button id="dl">⬇ Download HTML</button>
+</div>
+
+<script>
+  const slides = document.querySelectorAll('.slide');
+  let idx = 0;
+  function show(i){
+    idx = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s,n)=>s.classList.toggle('active', n===idx));
+    document.getElementById('counter').textContent = (idx+1) + ' / ' + slides.length;
+  }
+  document.getElementById('prev').onclick = ()=>show(idx-1);
+  document.getElementById('next').onclick = ()=>show(idx+1);
+  document.addEventListener('keydown', e=>{
+    if(e.key==='ArrowRight') show(idx+1);
+    if(e.key==='ArrowLeft') show(idx-1);
+  });
+  document.getElementById('fs').onclick = ()=>{
+    if(!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  };
+  document.getElementById('dl').onclick = ()=>{
+    const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], {type:'text/html'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'peran-komisaris.html';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  show(0);
+</script>
+</body>
+</html>

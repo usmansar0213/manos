@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Pengelolaan PGSL di Perusahaan</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Segoe UI',Arial,sans-serif; background:#0f172a; display:flex; align-items:center; justify-content:center; min-height:100vh; }
+  #deck { position:relative; width:96vw; max-width:1280px; aspect-ratio:16/9; background:#fff; border-radius:12px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+  .slide { position:absolute; inset:0; padding:60px 80px; display:none; flex-direction:column; justify-content:center; background:linear-gradient(135deg,#ffffff 70%,#e0ecff 100%); }
+  .slide.active { display:flex; }
+  .slide h1 { font-size:2.8em; color:#0f3d91; margin-bottom:.4em; }
+  .slide h2 { font-size:2em; color:#0f3d91; margin-bottom:.6em; border-left:8px solid #2563eb; padding-left:16px; }
+  .slide p { font-size:1.15em; color:#334155; line-height:1.6; }
+  .slide ul { margin-left:1.4em; }
+  .slide li { font-size:1.1em; color:#334155; line-height:1.8; }
+  .badge { color:#2563eb; font-weight:600; letter-spacing:2px; text-transform:uppercase; font-size:.9em; margin-bottom:10px; }
+  .cols { display:flex; gap:40px; }
+  .cols > div { flex:1; }
+  .card { background:#f1f5f9; border-radius:10px; padding:18px 22px; margin-bottom:12px; border-left:5px solid #2563eb; }
+  .title-slide { background:linear-gradient(135deg,#0f3d91,#2563eb); align-items:flex-start; }
+  .title-slide h1, .title-slide p { color:#fff; }
+  #controls { position:absolute; bottom:14px; right:20px; display:flex; gap:8px; align-items:center; z-index:10; }
+  #controls button { background:#0f3d91; color:#fff; border:none; border-radius:6px; padding:8px 14px; cursor:pointer; font-size:.9em; }
+  #controls button:hover { background:#2563eb; }
+  #pageno { position:absolute; bottom:20px; left:24px; color:#64748b; font-size:.9em; z-index:10; }
+</style>
+</head>
+<body>
+<div id="deck">
+
+<section class="slide title-slide active">
+  <p class="badge" style="color:#93c5fd">Presentasi Manajemen</p>
+  <h1>Pengelolaan PGSL di Perusahaan</h1>
+  <p>Strategi, Tata Kelola, dan Implementasi yang Efektif</p>
+  <p style="margin-top:40px;opacity:.8">Disusun untuk kebutuhan internal perusahaan</p>
+</section>
+
+<section class="slide">
+  <h2>Agenda</h2>
+  <ul>
+    <li>Pengertian dan ruang lingkup PGSL</li>
+    <li>Tujuan dan manfaat pengelolaan PGSL</li>
+    <li>Dasar kebijakan dan regulasi</li>
+    <li>Struktur organisasi dan tanggung jawab</li>
+    <li>Proses, monitoring, dan evaluasi</li>
+    <li>Tantangan dan rekomendasi</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Apa itu PGSL?</h2>
+  <p>PGSL adalah program/fungsi pengelolaan yang mencakup aspek strategis dan operasional perusahaan, meliputi perencanaan, pelaksanaan, pengawasan, dan pelaporan.</p>
+  <div class="cols" style="margin-top:24px">
+    <div class="card"><b>Ruang Lingkup</b><p>Seluruh unit kerja, aset, dan proses terkait di lingkungan perusahaan.</p></div>
+    <div class="card"><b>Prinsip</b><p>Transparansi, akuntabilitas, efisiensi, dan keberlanjutan.</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Tujuan Pengelolaan PGSL</h2>
+  <ul>
+    <li>Menjamin kepatuhan terhadap kebijakan dan regulasi</li>
+    <li>Meningkatkan efisiensi operasional dan penggunaan sumber daya</li>
+    <li>Meminimalkan risiko operasional, hukum, dan reputasi</li>
+    <li>Mendukung pencapaian target strategis perusahaan</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Dasar Kebijakan &amp; Regulasi</h2>
+  <div class="card"><b>Regulasi Eksternal</b><p>Peraturan pemerintah dan standar industri yang relevan.</p></div>
+  <div class="card"><b>Kebijakan Internal</b><p>SOP, pedoman tata kelola, dan keputusan direksi.</p></div>
+  <div class="card"><b>Standar Mutu</b><p>Penerapan sistem manajemen (mis. ISO) sebagai acuan praktik terbaik.</p></div>
+</section>
+
+<section class="slide">
+  <h2>Struktur &amp; Tanggung Jawab</h2>
+  <div class="cols">
+    <div class="card"><b>Direksi</b><p>Menetapkan kebijakan dan arah strategis PGSL.</p></div>
+    <div class="card"><b>Unit Pengelola</b><p>Melaksanakan program harian dan koordinasi lintas fungsi.</p></div>
+    <div class="card"><b>Audit / Pengawas</b><p>Monitoring kepatuhan dan evaluasi kinerja.</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Proses Pengelolaan PGSL</h2>
+  <ul>
+    <li><b>Plan:</b> perencanaan program, anggaran, dan target kinerja</li>
+    <li><b>Do:</b> implementasi sesuai SOP dan jadwal</li>
+    <li><b>Check:</b> monitoring berkala melalui KPI dan laporan</li>
+    <li><b>Act:</b> tindakan korektif dan perbaikan berkelanjutan</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Monitoring &amp; Evaluasi</h2>
+  <div class="cols">
+    <div class="card"><b>Indikator Kinerja (KPI)</b><p>Ketepatan waktu, efisiensi biaya, tingkat kepatuhan.</p></div>
+    <div class="card"><b>Pelaporan</b><p>Laporan bulanan dan triwulanan kepada manajemen.</p></div>
+    <div class="card"><b>Audit Berkala</b><p>Audit internal untuk memastikan efektivitas program.</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Tantangan &amp; Rekomendasi</h2>
+  <div class="cols">
+    <div>
+      <p><b>Tantangan</b></p>
+      <ul>
+        <li>Keterbatasan SDM dan anggaran</li>
+        <li>Koordinasi lintas unit</li>
+        <li>Perubahan regulasi</li>
+      </ul>
+    </div>
+    <div>
+      <p><b>Rekomendasi</b></p>
+      <ul>
+        <li>Digitalisasi proses dan pelaporan</li>
+        <li>Pelatihan berkelanjutan</li>
+        <li>Review kebijakan secara periodik</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="slide title-slide">
+  <h1>Terima Kasih</h1>
+  <p>Pengelolaan PGSL yang baik adalah fondasi keberlanjutan perusahaan.</p>
+  <p style="margin-top:30px;opacity:.8">Diskusi &amp; Tanya Jawab</p>
+</section>
+
+<div id="pageno">1 / 10</div>
+<div id="controls">
+  <button id="prev">&#9664; Prev</button>
+  <button id="next">Next &#9654;</button>
+  <button id="fs">Fullscreen</button>
+  <button id="dl">Download HTML</button>
+</div>
+</div>
+
+<script>
+const slides=document.querySelectorAll('.slide');let i=0;
+function show(n){i=(n+slides.length)%slides.length;slides.forEach((s,k)=>s.classList.toggle('active',k===i));document.getElementById('pageno').textContent=(i+1)+' / '+slides.length;}
+document.getElementById('prev').onclick=()=>show(i-1);
+document.getElementById('next').onclick=()=>show(i+1);
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')show(i-1);if(e.key==='ArrowRight')show(i+1);});
+document.getElementById('fs').onclick=()=>{const d=document.getElementById('deck');document.fullscreenElement?document.exitFullscreen():d.requestFullscreen();};
+document.getElementById('dl').onclick=()=>{const blob=new Blob(['<!DOCTYPE html>\n'+document.documentElement.outerHTML],{type:'text/html'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='presentasi-pgsl.html';a.click();URL.revokeObjectURL(a.href);};
+</script>
+</body>
+</html>

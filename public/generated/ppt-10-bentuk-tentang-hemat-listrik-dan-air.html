@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Hemat Listrik dan Air</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Segoe UI',Arial,sans-serif; background:#0f172a; display:flex; align-items:center; justify-content:center; min-height:100vh; }
+  .deck { width:96vw; max-width:1200px; aspect-ratio:16/9; position:relative; background:#fff; border-radius:12px; overflow:hidden; box-shadow:0 20px 60px rgba(0,0,0,.5); }
+  .slide { position:absolute; inset:0; padding:60px 80px; display:none; flex-direction:column; justify-content:center; background:linear-gradient(135deg,#f0f9ff 0%,#e0f2fe 100%); }
+  .slide.active { display:flex; animation:fade .4s ease; }
+  @keyframes fade { from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:none;} }
+  h1 { font-size:2.8em; color:#0c4a6e; margin-bottom:.4em; }
+  h2 { font-size:2em; color:#0369a1; margin-bottom:.6em; border-left:8px solid #0ea5e9; padding-left:16px; }
+  p, li { font-size:1.15em; color:#334155; line-height:1.6; }
+  ul { margin-left:1.4em; }
+  li { margin-bottom:.5em; }
+  .subtitle { font-size:1.3em; color:#0ea5e9; }
+  .cover { text-align:center; align-items:center; background:linear-gradient(135deg,#0c4a6e,#0ea5e9); }
+  .cover h1, .cover p { color:#fff; }
+  .cols { display:flex; gap:40px; }
+  .cols > div { flex:1; background:#ffffffcc; padding:20px; border-radius:10px; box-shadow:0 4px 12px rgba(0,0,0,.08); }
+  .bar { position:absolute; bottom:0; left:0; right:0; height:64px; background:#0c4a6e; display:flex; align-items:center; justify-content:space-between; padding:0 24px; }
+  .bar button { background:#0ea5e9; color:#fff; border:none; padding:10px 18px; border-radius:6px; font-size:1em; cursor:pointer; margin-left:8px; }
+  .bar button:hover { background:#38bdf8; }
+  #num { color:#fff; font-size:1.1em; }
+  .icon { font-size:2.5em; margin-bottom:.3em; }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+<section class="slide cover active">
+  <div class="icon">💡💧</div>
+  <h1>Hemat Listrik dan Air</h1>
+  <p class="subtitle">Langkah Kecil untuk Masa Depan yang Berkelanjutan</p>
+</section>
+
+<section class="slide">
+  <h2>Mengapa Harus Hemat?</h2>
+  <ul>
+    <li>Sumber daya energi dan air bersih semakin terbatas.</li>
+    <li>Pemborosan meningkatkan biaya rumah tangga.</li>
+    <li>Produksi listrik berkontribusi pada emisi karbon.</li>
+    <li>Krisis air mengancam banyak wilayah di dunia.</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Fakta Konsumsi Energi & Air</h2>
+  <div class="cols">
+    <div><p><strong>⚡ Listrik:</strong> AC dan pemanas air menyumbang lebih dari 50% tagihan listrik rumah tangga.</p></div>
+    <div><p><strong>💧 Air:</strong> Keran bocor dapat membuang hingga ribuan liter air per bulan.</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Hemat Listrik: Di Rumah</h2>
+  <ul>
+    <li>Matikan lampu dan alat elektronik saat tidak digunakan.</li>
+    <li>Gunakan lampu LED hemat energi.</li>
+    <li>Cabut charger dari stopkontak setelah selesai.</li>
+    <li>Manfaatkan cahaya matahari di siang hari.</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Hemat Listrik: Peralatan Elektronik</h2>
+  <ul>
+    <li>Atur suhu AC di 24–26°C.</li>
+    <li>Pilih peralatan berlabel hemat energi.</li>
+    <li>Bersihkan filter AC dan kulkas secara rutin.</li>
+    <li>Gunakan mesin cuci dengan muatan penuh.</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Hemat Air: Kebiasaan Sehari-hari</h2>
+  <ul>
+    <li>Tutup keran saat menggosok gigi atau mencuci tangan.</li>
+    <li>Mandi lebih singkat, gunakan shower hemat air.</li>
+    <li>Segera perbaiki keran atau pipa yang bocor.</li>
+    <li>Gunakan air bekas cucian sayur untuk menyiram tanaman.</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Hemat Air: Di Luar Rumah</h2>
+  <ul>
+    <li>Siram tanaman pagi atau sore hari agar penguapan minim.</li>
+    <li>Tampung air hujan untuk keperluan kebun.</li>
+    <li>Cuci kendaraan dengan ember, bukan selang mengalir.</li>
+    <li>Pilih tanaman yang tahan kering.</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Manfaat Berhemat</h2>
+  <div class="cols">
+    <div><p><strong>💰 Ekonomi</strong><br>Tagihan listrik dan air lebih ringan setiap bulan.</p></div>
+    <div><p><strong>🌍 Lingkungan</strong><br>Mengurangi emisi karbon dan menjaga cadangan air.</p></div>
+    <div><p><strong>👨‍👩‍👧 Sosial</strong><br>Memberi teladan gaya hidup bijak bagi keluarga.</p></div>
+  </div>
+</section>
+
+<section class="slide">
+  <h2>Tips Memulai Hari Ini</h2>
+  <ul>
+    <li>Catat penggunaan listrik dan air bulanan.</li>
+    <li>Tetapkan target penghematan sederhana (misal 10%).</li>
+    <li>Libatkan seluruh anggota keluarga.</li>
+    <li>Evaluasi hasil setiap bulan dan tingkatkan.</li>
+  </ul>
+</section>
+
+<section class="slide cover">
+  <div class="icon">🌱</div>
+  <h1>Terima Kasih</h1>
+  <p class="subtitle">Hemat Energi, Hemat Air — Mulai dari Diri Sendiri!</p>
+</section>
+
+<div class="bar">
+  <span id="num">1 / 10</span>
+  <div>
+    <button onclick="go(-1)">◀ Prev</button>
+    <button onclick="go(1)">Next ▶</button>
+    <button onclick="fullscreen()">⛶ Fullscreen</button>
+    <button onclick="downloadHTML()">⬇ Download HTML</button>
+  </div>
+</div>
+</div>
+
+<script>
+const slides = document.querySelectorAll('.slide');
+let idx = 0;
+function show(i){
+  idx = Math.max(0, Math.min(slides.length-1, i));
+  slides.forEach((s,n)=>s.classList.toggle('active', n===idx));
+  document.getElementById('num').textContent = (idx+1) + ' / ' + slides.length;
+}
+function go(d){ show(idx+d); }
+document.addEventListener('keydown', e=>{
+  if(e.key==='ArrowRight') go(1);
+  if(e.key==='ArrowLeft') go(-1);
+});
+function fullscreen(){
+  const d = document.getElementById('deck');
+  if(!document.fullscreenElement) d.requestFullscreen();
+  else document.exitFullscreen();
+}
+function downloadHTML(){
+  const blob = new Blob(['<!DOCTYPE html>\n' + document.documentElement.outerHTML], {type:'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'hemat-listrik-air.html';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+show(0);
+</script>
+</body>
+</html>

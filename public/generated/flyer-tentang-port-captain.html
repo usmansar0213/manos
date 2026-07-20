@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flyer Port Captain</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #e8eef3;
+    display: flex;
+    justify-content: center;
+    padding: 30px;
+  }
+  .flyer {
+    width: 600px;
+    background: #fff;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.25);
+  }
+  .header {
+    background: linear-gradient(135deg, #0a3d62, #1e6091);
+    color: #fff;
+    text-align: center;
+    padding: 40px 20px 30px;
+  }
+  .header .anchor { font-size: 48px; }
+  .header h1 {
+    font-size: 34px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 10px;
+  }
+  .header p { color: #cfe8ff; margin-top: 8px; font-size: 15px; }
+  .content { padding: 30px; }
+  .section h2 {
+    color: #0a3d62;
+    font-size: 20px;
+    border-bottom: 3px solid #f39c12;
+    display: inline-block;
+    padding-bottom: 4px;
+    margin-bottom: 12px;
+  }
+  .section ul { list-style: none; margin-bottom: 25px; }
+  .section li {
+    padding: 8px 0 8px 28px;
+    position: relative;
+    color: #333;
+    font-size: 15px;
+    border-bottom: 1px dashed #ddd;
+  }
+  .section li::before {
+    content: "⚓";
+    position: absolute;
+    left: 0;
+    color: #1e6091;
+  }
+  .highlight {
+    background: #fff6e5;
+    border-left: 5px solid #f39c12;
+    padding: 15px 20px;
+    border-radius: 6px;
+    color: #5a4300;
+    font-size: 14px;
+    margin-bottom: 25px;
+  }
+  .footer {
+    background: #0a3d62;
+    color: #fff;
+    text-align: center;
+    padding: 20px;
+    font-size: 14px;
+  }
+  .footer strong { color: #f39c12; }
+</style>
+</head>
+<body>
+  <div class="flyer">
+    <div class="header">
+      <div class="anchor">⚓</div>
+      <h1>Port Captain</h1>
+      <p>Layanan Profesional Pengawasan Operasi Kapal &amp; Pelabuhan</p>
+    </div>
+    <div class="content">
+      <div class="section">
+        <h2>Layanan Kami</h2>
+        <ul>
+          <li>Supervisi bongkar muat kargo (loading &amp; discharging)</li>
+          <li>Pemeriksaan draft survey &amp; perhitungan muatan</li>
+          <li>Koordinasi dengan agen, stevedore, dan otoritas pelabuhan</li>
+          <li>Pengawasan keselamatan &amp; kepatuhan ISM/ISPS Code</li>
+          <li>Laporan operasional harian kepada pemilik kapal</li>
+        </ul>
+      </div>
+      <div class="highlight">
+        💡 <strong>Mengapa memilih kami?</strong> Tim Port Captain berpengalaman lebih dari 15 tahun di pelayaran domestik dan internasional, siap 24/7 di seluruh pelabuhan utama Indonesia.
+      </div>
+      <div class="section">
+        <h2>Area Operasi</h2>
+        <ul>
+          <li>Tanjung Priok • Tanjung Perak • Belawan</li>
+          <li>Makassar • Balikpapan • Batam</li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer">
+      📞 <strong>+62 812-3456-7890</strong> &nbsp;|&nbsp; ✉️ <strong>info@portcaptain.id</strong><br>
+      Hubungi kami untuk konsultasi gratis!
+    </div>
+  </div>
+</body>
+</html>

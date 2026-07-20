@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dashboard Sekretaris</title>
+    <style>
+      :root {
+        --ink: #17201b;
+        --muted: #66736c;
+        --paper: #fffdf8;
+        --line: #d9ded6;
+        --sage: #496f5d;
+        --teal: #167a86;
+        --coral: #c96f57;
+        --amber: #c9952e;
+        --mist: #eef4f0;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: var(--ink);
+        font-family: "Trebuchet MS", Verdana, sans-serif;
+        background:
+          linear-gradient(135deg, rgba(73, 111, 93, .16), transparent 36%),
+          linear-gradient(315deg, rgba(22, 122, 134, .14), transparent 34%),
+          #f7f5ee;
+      }
+
+      .shell {
+        width: min(1180px, calc(100% - 36px));
+        margin: 0 auto;
+        padding: 28px 0 40px;
+      }
+
+      header {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 20px;
+        align-items: end;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      h1 {
+        margin: 0;
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: clamp(32px, 6vw, 68px);
+        line-height: .92;
+      }
+
+      .subtitle {
+        max-width: 680px;
+        margin: 12px 0 0;
+        color: var(--muted);
+        line-height: 1.55;
+      }
+
+      .date-card {
+        min-width: 210px;
+        padding: 16px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(255, 253, 248, .82);
+        text-align: right;
+      }
+
+      .date-card b { display: block; font-size: 18px; }
+      .date-card span { color: var(--muted); font-size: 13px; }
+
+      .grid { display: grid; gap: 16px; margin-top: 18px; }
+      .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .main { grid-template-columns: 1.45fr .95fr; }
+      .split { grid-template-columns: 1fr 1fr; }
+
+      .card, .panel {
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--paper);
+        box-shadow: 0 16px 36px rgba(41, 52, 44, .08);
+      }
+
+      .card { padding: 17px; }
+      .panel { padding: 20px; }
+
+      .label {
+        color: var(--muted);
+        font-size: 12px;
+        letter-spacing: .07em;
+        text-transform: uppercase;
+      }
+
+      .value {
+        margin-top: 10px;
+        font-size: 30px;
+        font-weight: 800;
+      }
+
+      .hint { margin-top: 8px; color: var(--sage); font-size: 13px; }
+      .hint.warn { color: var(--coral); }
+
+      h2 {
+        margin: 0 0 14px;
+        font-family: Georgia, "Times New Roman", serif;
+        font-size: 24px;
+      }
+
+      .agenda { display: grid; gap: 12px; }
+      .agenda-item {
+        display: grid;
+        grid-template-columns: 72px 1fr auto;
+        gap: 12px;
+        align-items: center;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--mist);
+      }
+
+      .time { font-weight: 800; color: var(--teal); }
+      .agenda-item p { margin: 3px 0 0; color: var(--muted); font-size: 13px; }
+
+      .tag {
+        padding: 5px 9px;
+        border-radius: 999px;
+        background: #e7f2ed;
+        color: var(--sage);
+        font-size: 12px;
+        white-space: nowrap;
+      }
+
+      table { width: 100%; border-collapse: collapse; font-size: 14px; }
+      th, td { padding: 11px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+      th { color: var(--muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+      td:last-child, th:last-child { text-align: right; }
+
+      .priority { color: var(--coral); font-weight: 800; }
+      .done { color: var(--sage); font-weight: 800; }
+
+      .memo-list { display: grid; gap: 10px; }
+      .memo {
+        padding: 12px;
+        border-left: 4px solid var(--amber);
+        background: #fbf3df;
+        border-radius: 6px;
+      }
+      .memo b { display: block; margin-bottom: 4px; }
+      .memo span { color: var(--muted); font-size: 13px; }
+
+      @media (max-width: 900px) {
+        header, .metrics, .main, .split { grid-template-columns: 1fr; }
+        .date-card { text-align: left; }
+        .agenda-item { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header>
+        <div>
+          <h1>Dashboard Sekretaris</h1>
+          <p class="subtitle">Ringkasan operasional harian untuk agenda pimpinan, surat masuk, tindak lanjut rapat, prioritas dokumen, dan koordinasi tamu.</p>
+        </div>
+        <div class="date-card">
+          <b>Selasa, 14 Juli 2026</b>
+          <span>Ruang Sekretariat Direksi</span>
+        </div>
+      </header>
+
+      <section class="grid metrics">
+        <div class="card"><div class="label">Agenda Hari Ini</div><div class="value">8</div><div class="hint">3 agenda prioritas direksi</div></div>
+        <div class="card"><div class="label">Surat Masuk</div><div class="value">24</div><div class="hint warn">5 perlu disposisi cepat</div></div>
+        <div class="card"><div class="label">Dokumen Tertunda</div><div class="value">11</div><div class="hint">Rata-rata SLA 1,8 hari</div></div>
+        <div class="card"><div class="label">Tamu Terjadwal</div><div class="value">6</div><div class="hint">2 eksternal, 4 internal</div></div>
+      </section>
+
+      <section class="grid main">
+        <div class="panel">
+          <h2>Agenda Pimpinan</h2>
+          <div class="agenda">
+            <div class="agenda-item"><div class="time">08.30</div><div><b>Briefing mingguan direksi</b><p>Ruang rapat utama, materi sudah dikirim ke peserta.</p></div><span class="tag">Siap</span></div>
+            <div class="agenda-item"><div class="time">10.00</div><div><b>Review kontrak vendor IT</b><p>Butuh dokumen legal final dan notulen rapat sebelumnya.</p></div><span class="tag">Prioritas</span></div>
+            <div class="agenda-item"><div class="time">13.30</div><div><b>Meeting kandidat partner distribusi</b><p>Resepsionis sudah menerima daftar tamu dan akses parkir.</p></div><span class="tag">Tamu</span></div>
+            <div class="agenda-item"><div class="time">15.00</div><div><b>Tanda tangan dokumen pembelian</b><p>Menunggu revisi lampiran harga dari procurement.</p></div><span class="tag">Pending</span></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Catatan Cepat</h2>
+          <div class="memo-list">
+            <div class="memo"><b>Follow-up legal</b><span>Konfirmasi klausul termin pembayaran sebelum pukul 12.00.</span></div>
+            <div class="memo"><b>Persiapan rapat 13.30</b><span>Print company profile, NDA, dan daftar pertanyaan komersial.</span></div>
+            <div class="memo"><b>Disposisi surat</b><span>Surat dari regulator perlu ditandai urgent dan diarahkan ke compliance.</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="grid split">
+        <div class="panel">
+          <h2>Surat & Dokumen</h2>
+          <table>
+            <thead><tr><th>Jenis</th><th>Jumlah</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><td>Surat masuk</td><td>24</td><td class="priority">5 urgent</td></tr>
+              <tr><td>Surat keluar</td><td>9</td><td class="done">7 terkirim</td></tr>
+              <tr><td>Kontrak</td><td>6</td><td>2 review</td></tr>
+              <tr><td>Memo internal</td><td>14</td><td>4 menunggu paraf</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="panel">
+          <h2>Tindak Lanjut Rapat</h2>
+          <table>
+            <thead><tr><th>Item</th><th>PIC</th><th>Deadline</th></tr></thead>
+            <tbody>
+              <tr><td>Revisi draft MoU</td><td>Legal</td><td>Hari ini</td></tr>
+              <tr><td>Update jadwal kunjungan</td><td>GA</td><td>15 Jul</td></tr>
+              <tr><td>Data vendor alternatif</td><td>Procurement</td><td>16 Jul</td></tr>
+              <tr><td>Ringkasan rapat direksi</td><td>Sekretariat</td><td>Hari ini</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

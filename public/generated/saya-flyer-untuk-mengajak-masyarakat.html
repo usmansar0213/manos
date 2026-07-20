@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flyer Ajakan Masyarakat</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: #e8f5e9;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  .flyer {
+    width: 100%;
+    max-width: 520px;
+    background: #ffffff;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+  }
+  .header {
+    background: linear-gradient(135deg, #1f7a4d, #66bb6a);
+    color: #fff;
+    text-align: center;
+    padding: 28px 24px 34px;
+  }
+  .main-illustration {
+    display: block;
+    width: min(360px, 92%);
+    margin: 0 auto 18px;
+    filter: drop-shadow(0 18px 22px rgba(0,0,0,.18));
+  }
+  .leaf { animation: floatLeaf 3.2s ease-in-out infinite; transform-origin: center; }
+  .leaf.two { animation-delay: .55s; }
+  .leaf.three { animation-delay: 1s; }
+  @keyframes floatLeaf {
+    0%, 100% { transform: translateY(0) rotate(0deg); opacity: .8; }
+    50% { transform: translateY(-8px) rotate(5deg); opacity: 1; }
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(255,255,255,.18);
+    border: 1px solid rgba(255,255,255,.35);
+    border-radius: 999px;
+    padding: 7px 16px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: .8px;
+    margin-bottom: 12px;
+  }
+  h1 {
+    font-size: 31px;
+    line-height: 1.12;
+    text-transform: uppercase;
+    letter-spacing: .7px;
+  }
+  .header p { margin-top: 10px; font-size: 15px; opacity: .96; }
+  .body { padding: 28px 24px; }
+  .body h2 { color: #1f7a4d; font-size: 20px; text-align: center; margin-bottom: 16px; }
+  .info {
+    background: #f1f8e9;
+    border-left: 5px solid #66bb6a;
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 20px;
+  }
+  .info p { margin: 7px 0; font-size: 15px; color: #2c3b31; }
+  .info strong { color: #1f7a4d; }
+  .activity-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .activity {
+    background: #ffffff;
+    border: 1px solid #d7ead9;
+    border-radius: 10px;
+    padding: 12px;
+    color: #33423a;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+  .activity b {
+    display: block;
+    color: #1f7a4d;
+    margin-bottom: 4px;
+  }
+  .cta {
+    display: block;
+    text-align: center;
+    background: #1f7a4d;
+    color: #fff;
+    font-size: 17px;
+    font-weight: 800;
+    padding: 15px;
+    border-radius: 10px;
+    text-decoration: none;
+  }
+  .footer {
+    text-align: center;
+    font-size: 13px;
+    color: #66756b;
+    padding: 16px;
+    border-top: 1px dashed #cbdccb;
+  }
+  @media (max-width: 420px) {
+    .activity-grid { grid-template-columns: 1fr; }
+    h1 { font-size: 27px; }
+  }
+</style>
+</head>
+<body>
+  <div class="flyer">
+    <div class="header">
+      <svg class="main-illustration" viewBox="0 0 420 260" role="img" aria-label="Ilustrasi warga gotong royong membersihkan lingkungan">
+        <defs>
+          <linearGradient id="ground" x1="0" x2="1">
+            <stop offset="0" stop-color="#b7e4b9"/>
+            <stop offset="1" stop-color="#e7f7d5"/>
+          </linearGradient>
+          <linearGradient id="shirtA" x1="0" x2="1" y1="0" y2="1">
+            <stop offset="0" stop-color="#ffd36b"/>
+            <stop offset="1" stop-color="#f59e0b"/>
+          </linearGradient>
+          <linearGradient id="shirtB" x1="0" x2="1" y1="0" y2="1">
+            <stop offset="0" stop-color="#93c5fd"/>
+            <stop offset="1" stop-color="#2563eb"/>
+          </linearGradient>
+        </defs>
+        <rect x="28" y="180" width="364" height="48" rx="24" fill="url(#ground)"/>
+        <circle cx="116" cy="76" r="38" fill="rgba(255,255,255,.18)"/>
+        <circle cx="300" cy="72" r="48" fill="rgba(255,255,255,.14)"/>
+        <path class="leaf" d="M78 48c23-23 47-12 54 18-30 4-48-1-54-18z" fill="#c6f6d5"/>
+        <path class="leaf two" d="M304 34c26-20 49-5 51 25-29 0-46-7-51-25z" fill="#dcfce7"/>
+        <path class="leaf three" d="M347 104c19-19 39-9 45 15-24 3-39-1-45-15z" fill="#bbf7d0"/>
+
+        <g transform="translate(88 92)">
+          <circle cx="42" cy="30" r="21" fill="#8d5524"/>
+          <path d="M20 71c4-26 40-33 57-12 7 9 9 25 8 51H13c0-16 2-29 7-39z" fill="url(#shirtA)"/>
+          <path d="M25 82l-31 20" stroke="#8d5524" stroke-width="9" stroke-linecap="round"/>
+          <path d="M74 78l36 22" stroke="#8d5524" stroke-width="9" stroke-linecap="round"/>
+          <path d="M13 110h72" stroke="#6b3e18" stroke-width="10" stroke-linecap="round"/>
+          <path d="M39 110l-13 50M62 110l15 50" stroke="#1f2937" stroke-width="12" stroke-linecap="round"/>
+          <path d="M98 95l21 83" stroke="#6b4f2a" stroke-width="7" stroke-linecap="round"/>
+          <path d="M106 171c22-7 38-4 51 8-18 14-38 14-60 1z" fill="#d97706"/>
+        </g>
+
+        <g transform="translate(225 92)">
+          <circle cx="47" cy="28" r="21" fill="#a46a3a"/>
+          <path d="M18 72c6-28 48-31 63-6 6 10 7 23 6 44H12c0-15 1-27 6-38z" fill="url(#shirtB)"/>
+          <path d="M23 82l-34 22" stroke="#a46a3a" stroke-width="9" stroke-linecap="round"/>
+          <path d="M79 78l35 20" stroke="#a46a3a" stroke-width="9" stroke-linecap="round"/>
+          <path d="M14 110h72" stroke="#1e40af" stroke-width="10" stroke-linecap="round"/>
+          <path d="M42 110l-15 50M65 110l14 50" stroke="#1f2937" stroke-width="12" stroke-linecap="round"/>
+          <rect x="103" y="91" width="47" height="58" rx="8" fill="#16a34a"/>
+          <path d="M112 91h29l-5-13h-19z" fill="#15803d"/>
+          <path d="M114 113h25M114 130h25" stroke="#bbf7d0" stroke-width="5" stroke-linecap="round"/>
+        </g>
+
+        <path d="M64 190c28 12 63 14 105 6M223 196c42 9 80 7 123-6" stroke="#7ac77d" stroke-width="8" stroke-linecap="round"/>
+      </svg>
+      <span class="badge">AJAKAN WARGA</span>
+      <h1>Ayo Gotong Royong</h1>
+      <p>Bersama kita wujudkan lingkungan bersih, sehat, dan nyaman</p>
+    </div>
+    <div class="body">
+      <h2>Mari Bergabung Bersama Kami</h2>
+      <div class="info">
+        <p><strong>Hari/Tanggal:</strong> Minggu, 15 Juni 2025</p>
+        <p><strong>Waktu:</strong> 07.00 - 10.00 WIB</p>
+        <p><strong>Tempat:</strong> Lapangan RT 05 / RW 02</p>
+      </div>
+      <div class="activity-grid">
+        <div class="activity"><b>Kerja Bakti</b>Membersihkan selokan, jalan, dan area umum.</div>
+        <div class="activity"><b>Tanam Pohon</b>Menambah ruang hijau di lingkungan warga.</div>
+        <div class="activity"><b>Pilah Sampah</b>Memisahkan organik, anorganik, dan B3.</div>
+        <div class="activity"><b>Sarapan Bersama</b>Mempererat silaturahmi antarwarga.</div>
+      </div>
+      <a class="cta" href="#">Info: 0812-3456-7890 (Pak RT)</a>
+    </div>
+    <div class="footer">
+      Diselenggarakan oleh Karang Taruna dan Pengurus RT 05 / RW 02
+    </div>
+  </div>
+</body>
+</html>

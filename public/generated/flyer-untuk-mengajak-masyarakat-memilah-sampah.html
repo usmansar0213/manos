@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flyer Pilah Sampah</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #e8f5e9;
+    display: flex;
+    justify-content: center;
+    padding: 24px;
+  }
+  .flyer {
+    width: 480px;
+    background: #ffffff;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+  }
+  .header {
+    background: linear-gradient(135deg, #2e7d32, #66bb6a);
+    color: #fff;
+    text-align: center;
+    padding: 32px 24px;
+  }
+  .header h1 { font-size: 28px; letter-spacing: 1px; }
+  .header p { margin-top: 8px; font-size: 15px; opacity: 0.95; }
+  .content { padding: 24px; }
+  .bins { display: flex; gap: 12px; margin-bottom: 20px; }
+  .bin {
+    flex: 1;
+    border-radius: 12px;
+    padding: 16px 10px;
+    text-align: center;
+    color: #fff;
+  }
+  .bin .icon { font-size: 32px; }
+  .bin h3 { font-size: 15px; margin: 8px 0 4px; }
+  .bin p { font-size: 12px; line-height: 1.4; }
+  .organik { background: #388e3c; }
+  .anorganik { background: #f9a825; }
+  .b3 { background: #d32f2f; }
+  .tips {
+    background: #f1f8e9;
+    border-left: 5px solid #66bb6a;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 20px;
+  }
+  .tips h2 { font-size: 16px; color: #2e7d32; margin-bottom: 8px; }
+  .tips ul { padding-left: 18px; font-size: 13px; color: #444; line-height: 1.7; }
+  .cta {
+    text-align: center;
+    background: #2e7d32;
+    color: #fff;
+    padding: 18px;
+    font-size: 16px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+  }
+  .footer {
+    text-align: center;
+    font-size: 12px;
+    color: #777;
+    padding: 12px;
+  }
+</style>
+</head>
+<body>
+  <div class="flyer">
+    <div class="header">
+      <h1>♻️ AYO PILAH SAMPAH!</h1>
+      <p>Langkah kecil kita, dampak besar bagi bumi</p>
+    </div>
+    <div class="content">
+      <div class="bins">
+        <div class="bin organik">
+          <div class="icon">🍃</div>
+          <h3>ORGANIK</h3>
+          <p>Sisa makanan, daun, kulit buah</p>
+        </div>
+        <div class="bin anorganik">
+          <div class="icon">🧴</div>
+          <h3>ANORGANIK</h3>
+          <p>Plastik, kertas, kaleng, botol</p>
+        </div>
+        <div class="bin b3">
+          <div class="icon">⚠️</div>
+          <h3>B3</h3>
+          <p>Baterai, lampu, obat kedaluwarsa</p>
+        </div>
+      </div>
+      <div class="tips">
+        <h2>💡 Tips Memilah Sampah</h2>
+        <ul>
+          <li>Sediakan tempat sampah terpisah di rumah</li>
+          <li>Bersihkan kemasan sebelum dibuang</li>
+          <li>Jadikan sampah organik sebagai kompos</li>
+          <li>Setorkan sampah anorganik ke bank sampah</li>
+        </ul>
+      </div>
+    </div>
+    <div class="cta">🌍 MULAI DARI RUMAH, MULAI HARI INI!</div>
+    <div class="footer">Bersama kita wujudkan lingkungan bersih dan sehat</div>
+  </div>
+</body>
+</html>

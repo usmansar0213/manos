@@ -1,0 +1,36 @@
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+
+# Local config and secrets
+.env
+.env.*
+
+# Local runtime artifacts
+*.log
+*.out
+*.err
+
+# Local data and generated files
+data/
+public/
+workspace/
+
+# Test artifacts
+coverage/
+htmlcov/
+
+# Tooling
+.vscode/
+.idea/
+
+# Git metadata
+.git/
+.gitignore

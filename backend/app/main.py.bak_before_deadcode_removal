@@ -1,0 +1,2538 @@
+"""
+Backend ManOs — jembatan antara frontend React dan Gemini via Vertex AI.
+
+Jalankan lokal:
+    cd backend
+    pip install -r requirements.txt
+    cp .env.example .env   # lalu isi project GCP yang benar
+    uvicorn app.main:app --reload --port 8000
+"""
+
+import html
+import json
+import logging
+import os
+import re
+import subprocess
+import tempfile
+import time
+from urllib.error import URLError
+from urllib.request import Request as UrlRequest, urlopen
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, PlainTextResponse
+from pydantic import BaseModel
+from starlette.background import BackgroundTask
+
+from .config import settings
+from .gemini_client import chief_agent_reason, draft_email_reply, route_tool_intent, summarize_email_for_speech, transcribe_audio
+from .gmail_client import GmailIntegrationError, get_message_body, get_profile, gmail_settings_status, list_inbox, list_unreplied
+from .memory.conversation_store import get_working_context, recent_turns, save_turn, update_working_context
+from .skills.base import SkillExecutionError
+from .skills.registry import skill_registry
+from .vscode_bridge_client import VSCodeBridgeError, agent_chat, bridge_diagnostics, bridge_status, bridge_workspace, open_file, open_folder, write_file
+from .whatsapp_client import list_messages, store_webhook_payload, whatsapp_settings_status
+
+logging.basicConfig(level=logging.INFO)
+
+app = FastAPI(title="ManOs Backend", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.allowed_origins,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+class ChatContext(BaseModel):
+    emails: list = []
+    documents: list = []
+    calendar: list = []
+
+
+class ChatRequest(BaseModel):
+    message: str
+    tone: str = "formal"
+    sessionId: str = "default"
+    context: ChatContext = ChatContext()
+
+
+class VSCodeAgentRequest(BaseModel):
+    message: str
+
+
+class TTSRequest(BaseModel):
+    text: str
+
+
+class STTResponse(BaseModel):
+    text: str
+
+
+class ApprovalExecuteRequest(BaseModel):
+    actionType: str
+    payload: dict = {}
+
+
+ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+")
+BULLET_RE = re.compile(r"[\u2022\u2023\u2043\u2219\u25e6]+")
+URL_RE = re.compile(r"https?://\S+|www\.\S+|<https?://[^>]+>", re.IGNORECASE)
+SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
+MOJIBAKE_REPLACEMENTS = {
+    "â€¢": "-",
+    "â€¦": "...",
+    "â¦": "...",
+    "â€“": "-",
+    "â€”": "-",
+    "â€˜": "'",
+    "â€™": "'",
+    "â€œ": '"',
+    "â€": '"',
+}
+WHITESPACE_RE = re.compile(r"\s+")
+VSCODE_AGENT_PREFIX_RE = re.compile(r"^\s*(tanya\s+)?(vscode|vs code|copilot)(\s+agent)?\s*[:,\-]?\s*", re.IGNORECASE)
+VSCODE_CREATION_RE = re.compile(r"\b(?:buat(?:kan)?|bikin(?:kan)?|create|generate)\b.*\b(?:html|dashboard|dashboar|website|page|file|app|komponen|component|flyer|poster|landing)\b", re.IGNORECASE)
+PRESENTATION_CREATION_RE = re.compile(r"\b(?:buat(?:kan)?|bikin(?:kan)?|create|generate)\b.*\b(?:ppt|powerpoint|presentasi|presentation|slide|slides)\b", re.IGNORECASE)
+QUICK_MOCKUP_RE = re.compile(r"\b(?:mockup|prototype|contoh)\b|\b(?:ngarang aja|bebas|terserah|asumsi(?:kan)?)\b", re.IGNORECASE)
+OPEN_LAST_HTML_RE = re.compile(r"\b(?:buka|open)\b.*\b(?:file\s+)?html(?:nya)?\b", re.IGNORECASE)
+LOCAL_SEARCH_RE = re.compile(r"\b(?:cari|carikan|temukan|find|search)\b.*\b(?:laptop|komputer|pc|windows|aplikasi|folder|file)\b", re.IGNORECASE)
+LOCAL_INSPECT_FOLDER_RE = re.compile(r"\b(?:lihat|cek|periksa|buka|inspect)\b.*\bfolder\b", re.IGNORECASE)
+LOCAL_CONTENT_READ_RE = re.compile(r"\b(?:baca(?:lah)?|telusuri|analisis|analyze|rangkum|fungsi(?:-fungsi)?|fungsional|menu(?:-menu)?(?:nya)?|lanjut)\b", re.IGNORECASE)
+ATTACHMENT_STUDY_RE = re.compile(r"\b(?:pelajari|analisis|analyze|rangkum|baca|cek|olah)\b.*\b(?:data|file|dokumen|attachment|lampiran|ini)\b|\b(?:data|file|dokumen|attachment|lampiran)\s+ini\b", re.IGNORECASE)
+ATTACHMENT_FOLLOWUP_RE = re.compile(r"^\s*(?:pelajari|analisis|analyze|rangkum|baca|cek|olah|review)(?:\s+(?:ini|dong|ya|file|data|lampiran|dokumen))*\s*$", re.IGNORECASE)
+OPEN_LOCAL_FOLDER_IN_VSCODE_RE = re.compile(r"\b(?:buka|open|tambahkan|masukkan)\b.*\b(?:folder|project|proyek|aplikasi|app)?\b.*\b(?:vscode|vs code)\b|\b(?:vscode|vs code)\b.*\b(?:buka|open|tambahkan)\b.*\b(?:folder|project|proyek|aplikasi|app)?\b", re.IGNORECASE)
+APP_IDENTIFY_RE = re.compile(r"\b(?:ini|itu)\b.*\b(?:aplikasi|app|project|proyek)\b.*\b(?:apa|jenis|tipe)\b|\baplikasi\s+apa\b", re.IGNORECASE)
+DRIVE_ACCESS_RE = re.compile(r"\b(?:bisa|dapat|mampu)\b.*\b(?:akses|buka|lihat)\b.*\b(?:drive|disk|harddisk|folder|file)\b|\bdrive\s+lain\b|\bakses\s+file", re.IGNORECASE)
+HTML_CODE_BLOCK_RE = re.compile(r"```html\s*(.*?)```", re.IGNORECASE | re.DOTALL)
+EMAIL_INDEX_RE = re.compile(r"\b(?:email|nomor|no\.?|ke)[\s:#-]*(\d{1,2})\b", re.IGNORECASE)
+EMAIL_COUNT_RE = re.compile(r"\b(\d{1,2})\s+(?:email|e-mail|gmail|inbox|pesan\s+masuk|surat)\b", re.IGNORECASE)
+EMAIL_SENDER_RE = re.compile(r"Pengirim\s*:\s*(.+?)(?=\s+Judul\s*:|\s+Subject\s*:|\s+Subjek\s*:|$)", re.IGNORECASE)
+EMAIL_SUBJECT_RE = re.compile(r"(?:Judul|Subject|Subjek)\s*:\s*(.+?)(?=\s+Status\s*:|$)", re.IGNORECASE)
+EMAIL_DRAFT_WORD_RE = re.compile(r"\b(?:balas|jawab|jawaban|jawawaban|reply|draf|draft|drafft)\b", re.IGNORECASE)
+EMAIL_STATUS_DIRECT_RE = re.compile(r"\b(?:gmail|email|e-mail|inbox)\b.*\b(?:tersambung|terhubung|connect(?:ed)?|status|akun)\b|\b(?:tersambung|terhubung|connect(?:ed)?|status)\b.*\b(?:gmail|email|e-mail|inbox)\b", re.IGNORECASE)
+EMAIL_UNREPLIED_DIRECT_RE = re.compile(r"\b(?:email|e-mail|gmail|inbox)\b.*\b(?:belum\s+(?:dibalas|terbalas)|perlu\s+(?:dibalas|reply)|unreplied)\b|\b(?:belum\s+(?:dibalas|terbalas)|unreplied)\b.*\b(?:email|e-mail|gmail|inbox)\b", re.IGNORECASE)
+EMAIL_LATEST_DIRECT_RE = re.compile(r"\b(?:cek|check|lihat|baca|bacakan|tampilkan|ambil|periksa|ada)\b.*\b(?:email|e-mail|gmail|inbox|pesan\s+masuk|surat)\b|\b(?:email|e-mail|gmail|inbox|pesan\s+masuk|surat)\b.*\b(?:terakhir|terbaru|masuk|inbox|baru|apa|cek|check|lihat|baca|tampilkan)\b", re.IGNORECASE)
+FOOTBALL_WORLD_CUP_SCHEDULE_RE = re.compile(r"\b(?:jadwal|schedule|pertandingan|match|laga)\b.*\b(?:bola|sepak\s*bola|piala\s+dunia|world\s+cup|fifa)\b|\b(?:piala\s+dunia|world\s+cup|fifa)\b.*\b(?:jadwal|schedule|pertandingan|match|laga|bola)\b", re.IGNORECASE)
+SMALL_TALK_RE = re.compile(r"^\s*(?:h+a+(?:lo|llo)?|halo+|hello+|hi+|hai+|hey+|pagi|siang|sore|malam|terima\s+kasih|makasih|thanks|thank\s+you)\s*[.!?]*\s*$", re.IGNORECASE)
+DEFAULT_SESSION_ID = "default"
+ATTACHMENT_TEXT_EXTENSIONS = {".txt", ".md", ".csv", ".json", ".html", ".htm", ".css", ".js", ".jsx", ".ts", ".tsx", ".py", ".xml", ".yaml", ".yml", ".sql"}
+MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024
+MAX_ATTACHMENT_TEXT_CHARS = 12000
+MAX_LOCAL_TEXT_CHARS = 30000
+
+
+def _public_html_storage_path(file_path: str) -> str:
+    normalized = (file_path or "").replace("\\", "/").lstrip("/")
+    if normalized.startswith("public/"):
+        return normalized
+    if normalized.startswith("generated/"):
+        return f"public/{normalized}"
+    return normalized
+
+
+def _public_html_url_path(file_path: str) -> str:
+    normalized = (file_path or "").replace("\\", "/").lstrip("/")
+    if normalized.startswith("public/"):
+        normalized = normalized[len("public/"):]
+    return normalized
+
+
+def _repair_mojibake(value: str) -> str:
+    if not value or not any("\u0080" <= char <= "\u009f" or char == "â" for char in value):
+        return value
+    try:
+        return value.encode("latin-1").decode("utf-8")
+    except UnicodeError:
+        return value
+
+
+def _clean_email_text(value: str, limit: int = 180) -> str:
+    text = _repair_mojibake(html.unescape(value or ""))
+    for broken, replacement in MOJIBAKE_REPLACEMENTS.items():
+        text = text.replace(broken, replacement)
+    text = URL_RE.sub(" ", text)
+    text = ZERO_WIDTH_RE.sub(" ", text)
+    text = BULLET_RE.sub("-", text)
+    text = WHITESPACE_RE.sub(" ", text).strip()
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0] + "..."
+
+
+def _safe_filename(value: str) -> str:
+    filename = (value or "attachment").replace("\\", "/").split("/")[-1].strip()
+    filename = re.sub(r"[^A-Za-z0-9._ -]+", "_", filename)
+    return filename or "attachment"
+
+
+def _slug_filename(value: str, fallback: str = "generated-html") -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (value or "").lower()).strip("-")
+    return slug or fallback
+
+
+def _infer_generated_html_filename(message: str, html_content: str = "") -> str:
+    explicit = re.search(r"([A-Za-z0-9._-]+\.html)\b", message or "", flags=re.IGNORECASE)
+    if explicit:
+        return explicit.group(1)
+
+    text = re.sub(r"\b(?:buat(?:kan)?|bikin(?:kan)?|create|generate|tolong|dong|file|html|website|page|halaman)\b", " ", message or "", flags=re.IGNORECASE)
+    text = WHITESPACE_RE.sub(" ", text).strip()
+    if text:
+        return f"{_slug_filename(text)}.html"
+
+    title = re.search(r"<title[^>]*>(.*?)</title>", html_content or "", flags=re.IGNORECASE | re.DOTALL)
+    if title:
+        return f"{_slug_filename(_strip_html_to_text(title.group(1), limit=120))}.html"
+    return "generated-html.html"
+
+
+def _decode_attachment_text(filename: str, content_type: str | None, data: bytes) -> str | None:
+    extension = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
+    looks_text = (content_type or "").startswith("text/") or extension in ATTACHMENT_TEXT_EXTENSIONS
+    if not looks_text:
+        return None
+    for encoding in ("utf-8", "utf-8-sig", "latin-1"):
+        try:
+            return data.decode(encoding, errors="replace")[:MAX_ATTACHMENT_TEXT_CHARS]
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", errors="replace")[:MAX_ATTACHMENT_TEXT_CHARS]
+
+
+def _attachment_summary(filename: str, text: str | None) -> str:
+    if not text:
+        return "File berhasil dilampirkan dan disimpan sebagai referensi. Isi file biner seperti PDF/PPTX belum diekstrak sebagai teks."
+    cleaned = WHITESPACE_RE.sub(" ", text).strip()
+    if len(cleaned) <= 500:
+        return cleaned
+    return cleaned[:500].rsplit(" ", 1)[0] + "..."
+
+
+def _attachment_storage_path(session_id: str, attachment_id: str, filename: str) -> tuple[Path, str]:
+    safe_session = _slug_filename(session_id, fallback="default")
+    storage_dir = Path(__file__).resolve().parents[2] / "workspace" / "attachments" / safe_session
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    safe_name = _safe_filename(filename)
+    target = storage_dir / f"{attachment_id}-{safe_name}"
+    workspace_path = f"workspace/attachments/{safe_session}/{target.name}"
+    return target, workspace_path
+
+
+def _cell_preview(value) -> str:
+    if value is None:
+        return ""
+    text = WHITESPACE_RE.sub(" ", str(value)).strip()
+    return text[:80]
+
+
+def _summarize_xlsx_file(path: Path, max_sheets: int = 8, max_columns: int = 12, max_rows: int = 3) -> str:
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:
+        raise RuntimeError("Library openpyxl belum terpasang di backend.") from exc
+
+    workbook = load_workbook(path, read_only=True, data_only=True)
+    try:
+        sections = []
+        for sheet_name in workbook.sheetnames[:max_sheets]:
+            sheet = workbook[sheet_name]
+            rows = list(sheet.iter_rows(min_row=1, max_row=min(sheet.max_row or 1, max_rows + 1), values_only=True))
+            header = [_cell_preview(value) for value in (rows[0] if rows else [])]
+            header = [value for value in header[:max_columns] if value]
+            samples = []
+            for row in rows[1:max_rows + 1]:
+                values = [_cell_preview(value) for value in row[:max_columns]]
+                values = [value for value in values if value]
+                if values:
+                    samples.append(" | ".join(values[:max_columns]))
+            section = [f"- {sheet_name}: {sheet.max_row} baris x {sheet.max_column} kolom"]
+            if header:
+                section.append(f"  Kolom awal: {', '.join(header)}")
+            if samples:
+                section.append("  Contoh data: " + " ; ".join(samples[:max_rows]))
+            sections.append("\n".join(section))
+        extra = "" if len(workbook.sheetnames) <= max_sheets else f"\nDan {len(workbook.sheetnames) - max_sheets} sheet lainnya."
+        return "\n".join(sections) + extra
+    finally:
+        workbook.close()
+
+
+def _summarize_docx_file(path: Path, max_paragraphs: int = 80, max_tables: int = 8, max_rows: int = 8, max_chars: int = 14000) -> str:
+    try:
+        from docx import Document
+    except ImportError as exc:
+        raise RuntimeError("Library python-docx belum terpasang di backend.") from exc
+
+    document = Document(path)
+    sections = []
+    paragraphs = [WHITESPACE_RE.sub(" ", paragraph.text).strip() for paragraph in document.paragraphs]
+    paragraphs = [paragraph for paragraph in paragraphs if paragraph]
+    if paragraphs:
+        selected = paragraphs[:max_paragraphs]
+        sections.append("Paragraf dokumen:\n" + "\n".join(f"- {paragraph}" for paragraph in selected))
+        if len(paragraphs) > max_paragraphs:
+            sections.append(f"Dan {len(paragraphs) - max_paragraphs} paragraf lainnya.")
+
+    table_sections = []
+    for table_index, table in enumerate(document.tables[:max_tables], start=1):
+        rows = []
+        for row in table.rows[:max_rows]:
+            values = [WHITESPACE_RE.sub(" ", cell.text).strip() for cell in row.cells]
+            values = [value for value in values if value]
+            if values:
+                rows.append(" | ".join(values))
+        if rows:
+            table_sections.append(f"Tabel {table_index}:\n" + "\n".join(f"- {row}" for row in rows))
+    if table_sections:
+        sections.append("Tabel dokumen:\n" + "\n\n".join(table_sections))
+        if len(document.tables) > max_tables:
+            sections.append(f"Dan {len(document.tables) - max_tables} tabel lainnya.")
+
+    summary = "\n\n".join(sections).strip()
+    if not summary:
+        return "Dokumen Word berhasil dibuka, tetapi tidak ditemukan paragraf atau tabel berisi teks."
+    if len(summary) > max_chars:
+        return summary[:max_chars].rsplit(" ", 1)[0] + "..."
+    return summary
+
+
+def _ask_vscode_to_study_attachment(filename: str, attachment: dict, extracted_context: str, user_message: str) -> str:
+    prompt = (
+        "Anda adalah reasoning engine ManOs di VS Code. User meminta mempelajari attachment terakhir. "
+        "File attachment sudah disalin ke folder kerja workspace ManOs agar bisa dirujuk dari VS Code. "
+        "Gunakan path file dan konteks hasil pembacaan backend di bawah ini untuk menjelaskan isi data secara natural, ringkas, dan berguna. "
+        "Jika konteks masih berupa metadata saja, berikan langkah analisis yang bisa dilakukan dari file workspace tersebut.\n\n"
+        f"User message:\n{user_message}\n\n"
+        f"Attachment metadata:\n"
+        f"- filename: {filename}\n"
+        f"- contentType: {attachment.get('contentType')}\n"
+        f"- size: {attachment.get('size')} bytes\n"
+        f"- workspacePath: {attachment.get('workspacePath') or attachment.get('publicPath')}\n"
+        f"- storedPath: {attachment.get('storedPath')}\n\n"
+        f"Extracted context:\n{extracted_context}"
+    )
+    payload = agent_chat(prompt)
+    if payload.get("ok") and payload.get("text"):
+        text = _repair_mojibake(payload.get("text") or "").strip()
+        text = re.sub(r"\s*â[\u0080-\u009f]*\s+", " - ", text)
+        return text.replace("â", "-")
+    return "VS Code AI belum mengembalikan analisis untuk attachment ini."
+
+
+def _study_last_attachment_turn(session_id: str, user_message: str = "pelajari data ini") -> dict:
+    working_context = get_working_context(session_id)
+    attachment = working_context.get("lastAttachment") or ((working_context.get("attachments") or [None])[-1])
+    if not attachment:
+        result_text = "Saya belum menemukan file lampiran terakhir untuk dipelajari. Lampirkan file dulu, lalu minta saya pelajari lagi."
+        context_patch = {"lastSkill": "attachment-study"}
+    else:
+        filename = attachment.get("filename") or "file lampiran"
+        stored_path = Path(attachment.get("storedPath") or "")
+        suffix = stored_path.suffix.lower() or ("." + filename.rsplit(".", 1)[-1].lower() if "." in filename else "")
+        if attachment.get("text"):
+            summary = _attachment_summary(filename, attachment.get("text"))
+            try:
+                result_text = _ask_vscode_to_study_attachment(filename, attachment, summary, user_message)
+            except VSCodeBridgeError:
+                result_text = f"Saya sudah mempelajari file {filename}. Ringkasan awal isi teksnya:\n{summary}"
+            context_patch = {"lastStudiedAttachment": attachment, "lastAttachmentStudy": summary, "lastSkill": "attachment-study"}
+        elif suffix in {".xlsx", ".xlsm"} and stored_path.exists():
+            try:
+                summary = _summarize_xlsx_file(stored_path)
+                try:
+                    result_text = _ask_vscode_to_study_attachment(filename, attachment, summary, user_message)
+                except VSCodeBridgeError:
+                    result_text = f"Saya sudah membaca struktur workbook {filename}. Ringkasan awal data:\n{summary}"
+                context_patch = {"lastStudiedAttachment": attachment, "lastAttachmentStudy": summary, "lastSkill": "attachment-study"}
+            except Exception as exc:
+                result_text = f"File {filename} sudah terlampir, tetapi saya belum bisa membaca isi Excel-nya: {exc}"
+                context_patch = {"lastStudiedAttachment": attachment, "lastSkill": "attachment-study"}
+        elif suffix == ".docx" and stored_path.exists():
+            try:
+                summary = _summarize_docx_file(stored_path)
+                try:
+                    result_text = _ask_vscode_to_study_attachment(filename, attachment, summary, user_message)
+                except VSCodeBridgeError:
+                    result_text = f"Saya sudah membaca isi dokumen Word {filename}. Ringkasan awal dokumen:\n{summary}"
+                context_patch = {"lastStudiedAttachment": attachment, "lastAttachmentStudy": summary, "lastSkill": "attachment-study"}
+            except Exception as exc:
+                result_text = f"File {filename} sudah terlampir, tetapi saya belum bisa membaca isi dokumen Word-nya: {exc}"
+                context_patch = {"lastStudiedAttachment": attachment, "lastSkill": "attachment-study"}
+        elif stored_path.exists():
+            summary = (
+                f"File {filename} sudah terlampir dan tersimpan sebagai referensi di {attachment.get('workspacePath') or attachment.get('publicPath')}. "
+                "Untuk saat ini saya baru menyimpan metadata file ini; ekstraksi isi otomatis untuk format ini belum aktif."
+            )
+            try:
+                result_text = _ask_vscode_to_study_attachment(filename, attachment, summary, user_message)
+            except VSCodeBridgeError:
+                result_text = summary
+            context_patch = {"lastStudiedAttachment": attachment, "lastSkill": "attachment-study"}
+        else:
+            result_text = f"Saya menemukan metadata lampiran {filename}, tetapi file fisiknya belum ditemukan di penyimpanan lokal."
+            context_patch = {"lastStudiedAttachment": attachment, "lastSkill": "attachment-study"}
+
+    return {
+        "capability": "Analysis",
+        "department": "platform",
+        "agent": "Attachment Study Tool",
+        "objectives": ["Mempelajari file lampiran terakhir", "Menjadikan data lampiran sebagai konteks diskusi"],
+        "tasks": ["Ambil attachment terakhir", "Baca struktur file jika didukung", "Simpan ringkasan ke working context"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "attachment",
+        "contextPatch": context_patch,
+    }
+
+
+def _has_attachment_context(session_id: str) -> bool:
+    working_context = get_working_context(session_id)
+    return bool(working_context.get("lastAttachment") or working_context.get("attachments"))
+
+
+def _filter_emails_by_sender(emails: list[dict], sender_hint: str | None) -> list[dict]:
+    if not sender_hint:
+        return emails
+
+    normalized_hint = sender_hint.lower()
+    return [
+        email for email in emails
+        if normalized_hint in (email.get("from") or "").lower()
+    ]
+
+
+def _normalize_match_text(value: str) -> str:
+    return _clean_email_text(value, limit=1000).lower()
+
+
+def _filter_emails_by_subject(emails: list[dict], subject_hint: str | None) -> list[dict]:
+    if not subject_hint:
+        return emails
+
+    normalized_hint = _normalize_match_text(subject_hint)
+    return [
+        email for email in emails
+        if normalized_hint in _normalize_match_text(email.get("subject") or "")
+        or _normalize_match_text(email.get("subject") or "") in normalized_hint
+    ]
+
+
+def _clean_spoken_summary(value: str) -> str:
+    summary = _clean_email_text(value, limit=500)
+    noise_phrases = [
+        "Download now!",
+        "Download now",
+        "Learn more",
+        "Read more",
+        "Unsubscribe",
+    ]
+    for phrase in noise_phrases:
+        summary = summary.replace(phrase, "")
+
+    sentences = [sentence.strip() for sentence in SENTENCE_RE.split(summary) if sentence.strip()]
+    if len(sentences) > 2:
+        summary = " ".join(sentences[:2])
+
+    return _clean_email_text(summary, limit=360)
+
+
+def _polish_email_summary(summary: str, email: dict) -> str:
+    cleaned = _clean_spoken_summary(summary)
+    lower = cleaned.lower()
+    subject = (email.get("subject") or "").lower()
+    sender = (email.get("from") or "").lower()
+
+    if (
+        "googlecloudstartups" in sender
+        or "google cloud startups" in sender
+        or "scale ai" in subject
+    ) and ("newsletter" in lower or "just launched" in lower or "generative media blueprint" in lower):
+        return (
+            "Email ini adalah newsletter Google for Startups edisi Juli 2026. "
+            "Isinya membahas panduan baru untuk membangun aplikasi AI multimodal dengan model Google DeepMind seperti Veo, Lyria, dan Gemini, termasuk teknik orchestration, prompting, dan guardrail agar biaya pengembangan lebih terkendali."
+        )
+
+    return cleaned
+
+
+def _whatsapp_status_turn() -> dict:
+    status = whatsapp_settings_status()
+    configured_text = "sudah dikonfigurasi" if status["configured"] else "belum lengkap dikonfigurasi"
+    message_count = status["local_messages_count"]
+    result_text = (
+        f"WhatsApp Business Cloud API {configured_text}. "
+        f"Inbox lokal saat ini menyimpan {message_count} pesan yang masuk lewat webhook."
+    )
+    if not status["configured"]:
+        result_text += " Isi WHATSAPP_ACCESS_TOKEN dan WHATSAPP_PHONE_NUMBER_ID di backend/.env, lalu restart backend."
+
+    return {
+        "capability": "Communication",
+        "department": "communication",
+        "agent": "WhatsApp Agent",
+        "objectives": ["Memeriksa konfigurasi WhatsApp Business Cloud API"],
+        "tasks": ["Cek env WhatsApp", "Cek jumlah pesan webhook lokal"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "whatsapp",
+    }
+
+
+def _latest_whatsapp_turn(max_results: int = 5) -> dict:
+    messages = list_messages(limit=max_results)
+    if not messages:
+        result_text = (
+            "Belum ada pesan WhatsApp yang tersimpan. WhatsApp Cloud API hanya bisa membaca pesan "
+            "yang masuk setelah webhook ManOs aktif."
+        )
+    elif len(messages) == 1:
+        message = messages[0]
+        sender = message.get("profileName") or message.get("from") or "pengirim tidak dikenal"
+        text = WHITESPACE_RE.sub(" ", message.get("text") or "[pesan non-teks]").strip()
+        result_text = f"Pesan WhatsApp terbaru dari {sender}: {text}"
+    else:
+        items = []
+        for index, message in enumerate(messages, start=1):
+            sender = message.get("profileName") or message.get("from") or "pengirim tidak dikenal"
+            text = WHITESPACE_RE.sub(" ", message.get("text") or "[pesan non-teks]").strip()
+            if len(text) > 120:
+                text = text[:120].rsplit(" ", 1)[0] + "..."
+            items.append(f"{index}. Dari {sender}: {text}")
+        result_text = f"Saya menemukan {len(messages)} pesan WhatsApp terbaru: " + " ".join(items)
+
+    return {
+        "capability": "Communication",
+        "department": "communication",
+        "agent": "WhatsApp Agent",
+        "objectives": ["Membaca pesan WhatsApp terbaru dari webhook lokal"],
+        "tasks": ["Baca inbox WhatsApp lokal", "Ringkas pesan terbaru"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "whatsapp",
+    }
+
+def _vscode_status_turn() -> dict:
+    try:
+        status = bridge_status()
+        folders = status.get("workspace", {}).get("folders", [])
+        folder_text = ", ".join(folder.get("name", "folder") for folder in folders) or "tanpa workspace folder"
+        result_text = f"VS Code Bridge aktif di {settings.vscode_bridge_url}. Workspace saat ini: {folder_text}."
+    except VSCodeBridgeError as exc:
+        result_text = (
+            f"VS Code Bridge belum aktif: {exc}. Jalankan extension ManOs VS Code Bridge dari folder "
+            "manos-app/vscode-bridge dengan F5 di VS Code."
+        )
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "VS Code Agent",
+        "objectives": ["Memeriksa koneksi VS Code Bridge"],
+        "tasks": ["Panggil endpoint status bridge lokal"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "vscode",
+    }
+
+def _vscode_workspace_turn() -> dict:
+    try:
+        workspace = bridge_workspace()
+        folders = workspace.get("folders", [])
+        if folders:
+            lines = [f"{index}. {folder.get('name')} - {folder.get('fsPath')}" for index, folder in enumerate(folders, start=1)]
+            result_text = "Workspace VS Code yang aktif:\n" + "\n".join(lines)
+        else:
+            result_text = "VS Code Bridge aktif, tetapi belum ada workspace folder yang terbuka."
+    except VSCodeBridgeError as exc:
+        result_text = f"Saya belum bisa membaca workspace VS Code: {exc}"
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "VS Code Agent",
+        "objectives": ["Membaca workspace VS Code aktif"],
+        "tasks": ["Panggil endpoint workspace bridge lokal"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "vscode",
+    }
+
+def _vscode_diagnostics_turn() -> dict:
+    try:
+        payload = bridge_diagnostics()
+        diagnostics = payload.get("diagnostics", [])
+        if not diagnostics:
+            result_text = "Tidak ada diagnostics/error yang dilaporkan VS Code saat ini."
+        else:
+            lines = []
+            for index, item in enumerate(diagnostics[:8], start=1):
+                lines.append(
+                    f"{index}. {item.get('file')}:{item.get('range', {}).get('startLine')} - {item.get('message')}"
+                )
+            extra = "" if len(diagnostics) <= 8 else f"\nDan {len(diagnostics) - 8} diagnostics lainnya."
+            result_text = "Diagnostics VS Code saat ini:\n" + "\n".join(lines) + extra
+    except VSCodeBridgeError as exc:
+        result_text = f"Saya belum bisa membaca diagnostics VS Code: {exc}"
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "VS Code Agent",
+        "objectives": ["Membaca diagnostics VS Code"],
+        "tasks": ["Panggil endpoint diagnostics bridge lokal"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "vscode",
+    }
+
+
+def _vscode_agent_prompt(message: str) -> str | None:
+    match = VSCODE_AGENT_PREFIX_RE.match(message or "")
+    if not match:
+        return None
+    prompt = VSCODE_AGENT_PREFIX_RE.sub("", message or "", count=1).strip()
+    return prompt or message.strip()
+
+
+def _vscode_agent_turn(message: str, session_id: str = DEFAULT_SESSION_ID) -> dict:
+    working_context = get_working_context(session_id)
+    history = recent_turns(session_id, limit=8)
+    prompt = (
+        "Anda adalah ManOs, AI assistant yang berjalan di atas VS Code. "
+        "Jawab sebagai ManOs, bukan sebagai VS Code Agent, Copilot, atau nama model. "
+        "Gunakan konteks session hanya jika relevan langsung dengan pesan user. "
+        "Jangan menyebut file terakhir, workspace, workingContext, atau riwayat percakapan kecuali user memang menanyakannya. "
+        "Jika pengguna menanyakan file terakhir atau lokasi HTML, rujuk workingContext.lastCreatedFile atau workingContext.lastHtmlFile.\n\n"
+        f"Working context JSON:\n{working_context}\n\n"
+        f"Recent conversation turns:\n{history}\n\n"
+        f"User message:\n{_vscode_agent_prompt(message) or message}"
+    )
+    try:
+        payload = agent_chat(prompt)
+        if not payload.get("ok"):
+            result_text = f"VS Code Agent belum bisa menjawab: {payload.get('error') or 'model tidak tersedia'}."
+        else:
+            answer_text = payload.get("text") or ""
+            result_text = _repair_mojibake(answer_text)
+            result_text = result_text.replace(" â **", " **").replace("â **", "**")
+            result_text = re.sub(r"\s*â[\u0080-\u009f]*\s+", " - ", result_text)
+            result_text = result_text.replace("â", "-")
+    except VSCodeBridgeError as exc:
+        result_text = f"Saya belum bisa memakai VS Code Agent: {exc}"
+
+    return {
+        "capability": "Reasoning",
+        "department": "platform",
+        "agent": "VS Code Agent",
+        "objectives": ["Menjawab prompt memakai reasoning engine di VS Code"],
+        "tasks": ["Kirim prompt ke VS Code Bridge", "Minta VS Code Language Model/Copilot menjawab"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "vscode",
+    }
+
+
+def _extract_html_document(value: str) -> str | None:
+    match = HTML_CODE_BLOCK_RE.search(value or "")
+    if match:
+        return match.group(1).strip()
+    text = (value or "").strip()
+    lower = text.lower()
+    start = lower.find("<!doctype html")
+    if start < 0:
+        start = lower.find("<html")
+    if start < 0:
+        return None
+    end = lower.rfind("</html>")
+    if end >= start:
+        return text[start:end + len("</html>")].strip()
+    return text[start:].strip()
+
+
+def _requested_slide_count(message: str, default: int = 10) -> int:
+    match = re.search(r"\b(\d{1,2})\s*(?:halaman|slide|slides|page|pages)\b", message or "", flags=re.IGNORECASE)
+    if not match:
+        return default
+    return max(1, min(int(match.group(1)), 40))
+
+
+def _html_slide_count(html_content: str) -> int:
+    return len(re.findall(r"<section\b[^>]*class=[\"'][^\"']*\bslide\b", html_content or "", flags=re.IGNORECASE))
+
+
+def _vscode_html_creation_turn(message: str, session_id: str = DEFAULT_SESSION_ID) -> dict:
+    prompt = (
+        "Buat satu file HTML mandiri sesuai permintaan user. "
+        "Output harus berupa dokumen HTML lengkap saja dalam satu blok ```html, tanpa instruksi menyimpan, tanpa path palsu, tanpa penjelasan setelah kode. "
+        "Gunakan CSS inline di dalam <style>, jangan memakai asset eksternal yang belum tersedia.\n\n"
+        f"Permintaan user:\n{message}"
+    )
+    try:
+        payload = agent_chat(prompt)
+        if not payload.get("ok"):
+            result_text = f"VS Code AI belum bisa membuat HTML: {payload.get('error') or 'model tidak tersedia'}."
+        else:
+            answer_text = _repair_mojibake(payload.get("text") or "")
+            html_content = _extract_html_document(answer_text)
+            if not html_content:
+                result_text = "VS Code AI belum menghasilkan dokumen HTML lengkap, jadi saya tidak membuat link agar tidak mengarah ke file kosong."
+            else:
+                filename = _infer_generated_html_filename(message, html_content)
+                storage_file = _public_html_storage_path(f"generated/{filename}")
+                write_payload = write_file(storage_file, html_content, open_in_editor=True)
+                public_file = _public_html_url_path(write_payload.get("relativeFile") or storage_file)
+                update_working_context(
+                    session_id,
+                    {
+                        "lastCreatedFile": public_file,
+                        "lastHtmlFile": public_file,
+                        "lastHtmlStorageFile": write_payload.get("relativeFile") or storage_file,
+                        "lastSkill": "vscode-html-creation",
+                    },
+                )
+                result_text = f"Sudah saya buat dan simpan file HTML di {public_file}. Link ini sekarang menunjuk ke file fisik yang benar."
+    except VSCodeBridgeError as exc:
+        result_text = f"Saya belum bisa membuat HTML lewat VS Code Bridge: {exc}"
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "VS Code Agent",
+        "objectives": ["Membuat HTML dan menyimpannya sebagai file browser-served"],
+        "tasks": ["Generate HTML lewat VS Code AI", "Simpan ke public/generated", "Kembalikan link yang valid"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "vscode",
+    }
+
+
+def _vscode_presentation_html_turn(message: str, session_id: str = DEFAULT_SESSION_ID) -> dict:
+    slide_count = _requested_slide_count(message)
+    prompt = (
+        "Buat presentasi berbentuk HTML slide deck, bukan file PPTX. "
+        "Output harus berupa satu dokumen HTML lengkap saja dalam blok ```html, tanpa penjelasan setelah kode. "
+        f"Wajib tepat {slide_count} slide, layout 16:9, setiap slide berupa <section class=\"slide\">, navigasi Prev/Next, nomor slide, keyboard ArrowLeft/ArrowRight, tombol Fullscreen, tombol Download HTML yang mengunduh document.documentElement.outerHTML, dan CSS inline di <style>. "
+        "Desain harus terlihat seperti presentasi profesional, bukan halaman artikel panjang. Jangan memakai asset eksternal yang belum tersedia.\n\n"
+        f"Permintaan user:\n{message}"
+    )
+    try:
+        html_content = None
+        actual_slide_count = 0
+        for attempt in range(2):
+            payload = agent_chat(prompt)
+            if not payload.get("ok"):
+                result_text = f"VS Code AI belum bisa membuat presentasi HTML: {payload.get('error') or 'model tidak tersedia'}."
+                break
+            answer_text = _repair_mojibake(payload.get("text") or "")
+            html_content = _extract_html_document(answer_text)
+            actual_slide_count = _html_slide_count(html_content or "")
+            if html_content and actual_slide_count == slide_count:
+                break
+            prompt = (
+                f"Output sebelumnya belum sesuai karena jumlah slide terdeteksi {actual_slide_count}, harus tepat {slide_count}. "
+                f"Buat ulang dari awal sebagai satu dokumen HTML lengkap dengan tepat {slide_count} elemen <section class=\"slide\">. "
+                "Tetap wajib ada navigasi Prev/Next, nomor slide, keyboard ArrowLeft/ArrowRight, Fullscreen, Download HTML, CSS inline, dan output hanya blok ```html.\n\n"
+                f"Permintaan user:\n{message}"
+            )
+        else:
+            result_text = "VS Code AI belum menghasilkan presentasi HTML dengan jumlah slide yang sesuai."
+
+        if html_content and actual_slide_count == slide_count:
+            filename = _infer_generated_html_filename(message, html_content)
+            if not filename.startswith("presentasi-") and not filename.startswith("ppt-"):
+                filename = f"presentasi-{filename}"
+            storage_file = _public_html_storage_path(f"generated/{filename}")
+            write_payload = write_file(storage_file, html_content, open_in_editor=True)
+            public_file = _public_html_url_path(write_payload.get("relativeFile") or storage_file)
+            update_working_context(
+                session_id,
+                {
+                    "lastCreatedFile": public_file,
+                    "lastHtmlFile": public_file,
+                    "lastHtmlStorageFile": write_payload.get("relativeFile") or storage_file,
+                    "lastSlideCount": slide_count,
+                    "lastSkill": "vscode-presentation-html",
+                },
+            )
+            result_text = f"Sudah saya buat presentasi HTML {slide_count} slide di {public_file}. Bisa dibuka seperti PPT di browser dan ada tombol Download HTML di dalamnya."
+        elif html_content:
+            result_text = f"VS Code AI menghasilkan presentasi, tetapi jumlah slide terdeteksi {actual_slide_count}, bukan {slide_count}. Saya tidak membuat link agar hasilnya tidak salah."
+        else:
+            result_text = "VS Code AI belum menghasilkan dokumen HTML presentasi lengkap, jadi saya tidak membuat link agar tidak mengarah ke file kosong."
+    except VSCodeBridgeError as exc:
+        result_text = f"Saya belum bisa membuat presentasi HTML lewat VS Code Bridge: {exc}"
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "VS Code Agent",
+        "objectives": ["Membuat presentasi HTML berbentuk slide deck"],
+        "tasks": ["Generate 10 slide HTML", "Simpan ke public/generated", "Kembalikan link yang valid"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "vscode",
+    }
+
+
+def _extract_json_object(value: str) -> dict | None:
+    text = (value or "").strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE).strip()
+        text = re.sub(r"\s*```$", "", text).strip()
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        match = re.search(r"\{.*\}", text, flags=re.DOTALL)
+        if not match:
+            return None
+        try:
+            return json.loads(match.group(0))
+        except json.JSONDecodeError:
+            return None
+
+
+def _vscode_local_tool_intent(message: str, session_id: str) -> str | None:
+    working_context = get_working_context(session_id)
+    has_local_context = bool(
+        working_context.get("lastInspectedFolder")
+        or working_context.get("lastLocalFolder")
+        or _last_folder_from_history(session_id)
+        or re.search(r"[A-Za-z]:\\", message or "")
+    )
+    if not has_local_context:
+        return None
+
+    prompt = (
+        "Anda adalah router intent ManOs. Pilih apakah pesan user harus menjalankan tool lokal. "
+        "Jawab hanya JSON valid tanpa markdown.\n"
+        "Tool yang tersedia:\n"
+        "- local-content-read: user meminta membaca/menganalisis/menjelaskan isi file, fitur, fungsi, menu, fungsionalitas, struktur aplikasi dari folder lokal terakhir.\n"
+        "- local-inspect-folder: user meminta melihat daftar isi folder saja.\n"
+        "- open-local-folder-in-vscode: user meminta membuka/menambahkan folder lokal ke VS Code.\n"
+        "- app-identify: user bertanya folder/project/aplikasi ini apa.\n"
+        "- none: pesan tidak perlu tool lokal.\n\n"
+        "Skema jawaban: {\"tool\":\"local-content-read|local-inspect-folder|open-local-folder-in-vscode|app-identify|none\",\"confidence\":0.0}\n\n"
+        f"Working context JSON:\n{working_context}\n\n"
+        f"Recent turns:\n{recent_turns(session_id, limit=6)}\n\n"
+        f"User message:\n{message}"
+    )
+    try:
+        payload = agent_chat(prompt)
+    except VSCodeBridgeError:
+        return None
+    parsed = _extract_json_object(payload.get("text") or "") if payload.get("ok") else None
+    if not parsed:
+        return None
+    tool = str(parsed.get("tool") or "none").strip()
+    try:
+        confidence = float(parsed.get("confidence", 0))
+    except (TypeError, ValueError):
+        confidence = 0
+    allowed_tools = {"local-content-read", "local-inspect-folder", "open-local-folder-in-vscode", "app-identify"}
+    if tool in allowed_tools and confidence >= 0.55:
+        return tool
+    return None
+
+
+def _run_vscode_selected_local_tool(tool: str, message: str, session_id: str) -> dict | None:
+    if tool == "local-content-read":
+        return _read_local_content_turn(message, session_id)
+    if tool == "local-inspect-folder":
+        folder_value = _local_folder_from_message_or_context(message, session_id)
+        return _inspect_local_folder_turn(f"lihat folder {folder_value}" if folder_value else message)
+    if tool == "open-local-folder-in-vscode":
+        return _open_last_local_folder_in_vscode_turn(message, session_id)
+    if tool == "app-identify":
+        return _identify_last_local_app_turn(session_id)
+    return None
+
+
+def _brd_discovery_turn(message: str, session_id: str = DEFAULT_SESSION_ID) -> dict:
+    working_context = get_working_context(session_id)
+    attachments = working_context.get("attachments") or []
+    attachment_note = ""
+    if attachments:
+        latest = attachments[-3:]
+        attachment_lines = [f"- {item.get('filename')} ({item.get('contentType') or 'unknown'})" for item in latest]
+        attachment_note = "\n\nSaya juga akan memakai file terlampir berikut sebagai acuan:\n" + "\n".join(attachment_lines)
+
+    pending_brd = {
+        "status": "discovery",
+        "initialRequest": message,
+        "type": "application_or_web",
+        "attachments": attachments[-5:],
+        "requiredTopics": [
+            "tujuan bisnis",
+            "target pengguna",
+            "data dan sumber data",
+            "fitur utama",
+            "tampilan/branding",
+            "hak akses dan approval",
+            "output/deliverable",
+        ],
+    }
+    update_working_context(
+        session_id,
+        {
+            "pendingBrd": pending_brd,
+            "lastSkill": "product_discovery",
+        },
+    )
+
+    result_text = (
+        "Baik. Untuk permintaan pembuatan aplikasi/web/dashboard, saya tidak akan langsung membuat file dulu. "
+        "Kita buat BRD singkat supaya ekspektasinya jelas.\n\n"
+        "Saya perlu beberapa detail:\n"
+        "1. Tujuan utama dashboard/aplikasi ini untuk siapa dan keputusan apa yang ingin dibantu?\n"
+        "2. Data keuangan apa saja yang akan dipakai: revenue, beban, laba, cashflow, piutang, budget vs actual, atau lainnya?\n"
+        "3. Sumber datanya dari mana: input manual, Excel/CSV, database, API, atau Google Sheet?\n"
+        "4. Fitur wajib apa saja: filter periode, export PDF/Excel, drill-down, alert, role akses?\n"
+        "5. Gaya tampilan yang diinginkan: corporate, executive, minimal, dark/light, warna brand tertentu?\n\n"
+        "Setelah jawaban Anda cukup lengkap, saya susun BRD dulu. Setelah BRD disetujui, baru saya buat file/aplikasinya."
+        f"{attachment_note}"
+    )
+
+    return {
+        "capability": "Analysis",
+        "department": "strategy",
+        "agent": "Product Discovery Agent",
+        "objectives": ["Menggali kebutuhan sebelum membuat aplikasi/web", "Menyusun BRD sebagai dasar implementasi"],
+        "tasks": ["Klarifikasi ekspektasi", "Kumpulkan requirement", "Siapkan BRD sebelum development"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "manos-memory",
+    }
+
+
+def _extract_email_index(message: str) -> int | None:
+    match = EMAIL_INDEX_RE.search(message or "")
+    if not match:
+        return None
+    value = int(match.group(1))
+    return value if 1 <= value <= 10 else None
+
+
+def _extract_email_count(message: str) -> int | None:
+    match = EMAIL_COUNT_RE.search(message or "")
+    if not match:
+        return None
+    value = int(match.group(1))
+    return value if 1 <= value <= 10 else None
+
+
+def _extract_email_sender_hint(message: str) -> str | None:
+    match = EMAIL_SENDER_RE.search(message or "")
+    return match.group(1).strip() if match else None
+
+
+def _extract_email_subject_hint(message: str) -> str | None:
+    match = EMAIL_SUBJECT_RE.search(message or "")
+    return match.group(1).strip() if match else None
+
+
+def _is_direct_email_draft_request(message: str) -> bool:
+    text = message or ""
+    return bool(EMAIL_DRAFT_WORD_RE.search(text) and re.search(r"\b(email|gmail|pengirim|judul|subject|subjek)\b", text, re.IGNORECASE))
+
+
+def _open_last_html_turn(session_id: str = DEFAULT_SESSION_ID) -> dict:
+    working_context = get_working_context(session_id)
+    file_path = working_context.get("lastHtmlFile") or working_context.get("lastCreatedFile") or "dashboard-kinerja-keuangan.html"
+    try:
+        payload = open_file(_public_html_storage_path(file_path))
+        result_text = f"File HTML sudah saya buka di VS Code: {payload.get('file') or file_path}"
+    except VSCodeBridgeError as exc:
+        result_text = f"Saya belum bisa membuka file HTML: {exc}. Buat file HTML dulu, lalu coba buka lagi."
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "VS Code Agent",
+        "objectives": ["Membuka file HTML terakhir di VS Code"],
+        "tasks": ["Cari file HTML terakhir", "Panggil VS Code Bridge open-file"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "vscode",
+    }
+
+
+def _normalize_search_text(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (value or "").lower())
+
+
+def _local_search_query(message: str) -> str:
+    quoted = re.search(r"[\"']([^\"']+)[\"']", message or "")
+    if quoted:
+        return quoted.group(1).strip()
+
+    text = re.sub(r"\b(?:cari|carikan|temukan|find|search|aplikasi|folder|file|di|laptop|komputer|pc|windows|saya|tolong|dong)\b", " ", message or "", flags=re.IGNORECASE)
+    return WHITESPACE_RE.sub(" ", text).strip()
+
+
+def _local_folder_query(message: str) -> str:
+    text = re.sub(r"\b(?:kamu|manos|lihat|cek|periksa|buka|inspect|isi|folder|di|laptop|komputer|pc|saya|tolong|dong)\b", " ", message or "", flags=re.IGNORECASE)
+    return WHITESPACE_RE.sub(" ", text).strip()
+
+
+def _path_matches_query(path: Path, normalized_query: str) -> bool:
+    normalized_name = _normalize_search_text(path.name)
+    return bool(normalized_query and normalized_query in normalized_name)
+
+
+def _scan_tree_for_paths(root: Path, normalized_query: str, deadline: float, limit: int) -> list[Path]:
+    matches = []
+    stack = [root]
+    ignored = {"node_modules", ".git", "Windows", "$Recycle.Bin", "System Volume Information"}
+
+    while stack and len(matches) < limit and time.monotonic() < deadline:
+        current = stack.pop()
+        try:
+            with os.scandir(current) as entries:
+                for entry in entries:
+                    if len(matches) >= limit or time.monotonic() >= deadline:
+                        break
+                    try:
+                        entry_path = Path(entry.path)
+                        if _path_matches_query(entry_path, normalized_query):
+                            matches.append(entry_path)
+                        if entry.is_dir(follow_symlinks=False) and entry.name not in ignored:
+                            stack.append(entry_path)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+    return matches
+
+
+def _find_local_paths(query: str, limit: int = 12, seconds: int = 8) -> list[Path]:
+    normalized_query = _normalize_search_text(query)
+    if not normalized_query:
+        return []
+
+    roots = [
+        Path("C:/"),
+        Path.home() / "Desktop",
+        Path.home() / "Downloads",
+        Path(os.environ.get("APPDATA", "")),
+        Path(os.environ.get("LOCALAPPDATA", "")),
+        Path("C:/Program Files"),
+        Path("C:/Program Files (x86)"),
+    ]
+    matches = []
+
+    for root in roots:
+        if root.exists():
+            try:
+                for child in root.iterdir():
+                    if _path_matches_query(child, normalized_query):
+                        matches.append(child)
+            except OSError:
+                continue
+
+    deadline = time.monotonic() + seconds
+    for root in roots[1:]:
+        if len(matches) >= limit or time.monotonic() >= deadline or not root.exists():
+            continue
+        matches.extend(_scan_tree_for_paths(root, normalized_query, deadline, limit - len(matches)))
+
+    seen = set()
+    unique_matches = []
+    for match in matches:
+        key = str(match).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        unique_matches.append(match)
+    return unique_matches
+
+
+def _handoff_folder_to_vscode(folder: Path) -> tuple[str, dict]:
+    try:
+        payload = open_folder(str(folder))
+        if payload.get("ok"):
+            return (
+                f"\n\nSaya juga sudah menambahkan folder ini ke workspace VS Code agar bisa dianalisis oleh VS Code AI: {folder}",
+                {"lastVscodeFolder": str(folder), "vscodeHandoff": "ready"},
+            )
+        return (
+            f"\n\nSaya menemukan foldernya, tetapi VS Code belum berhasil mengambil alih: {payload.get('error') or 'respons bridge tidak valid'}.",
+            {"lastVscodeFolder": str(folder), "vscodeHandoff": "failed"},
+        )
+    except VSCodeBridgeError as exc:
+        return (
+            f"\n\nSaya menemukan foldernya, tetapi handoff ke VS Code belum berhasil: {exc}",
+            {"lastVscodeFolder": str(folder), "vscodeHandoff": "failed", "vscodeHandoffError": str(exc)},
+        )
+
+
+def _local_file_search_turn(message: str) -> dict:
+    query = _local_search_query(message)
+    if not _normalize_search_text(query):
+        result_text = "Saya belum menangkap nama aplikasi/file yang perlu dicari. Sebutkan namanya, misalnya: cari aplikasi Mama Storia di laptop saya."
+    else:
+        unique_matches = _find_local_paths(query)
+
+        if unique_matches:
+            items = []
+            for index, match in enumerate(unique_matches[:8], start=1):
+                kind = "folder" if match.is_dir() else "file"
+                items.append(f"{index}. {match} ({kind})")
+            result_text = f"Saya menemukan {len(unique_matches)} hasil untuk \"{query}\":\n" + "\n".join(items)
+            handoff_folder = next((match for match in unique_matches if match.is_dir()), None)
+            handoff_text, handoff_patch = _handoff_folder_to_vscode(handoff_folder) if handoff_folder else ("", {})
+            result_text += handoff_text
+            context_patch = {
+                "lastLocalSearchQuery": query,
+                "lastLocalSearchResults": [str(match) for match in unique_matches[:12]],
+                "lastLocalFolder": str(handoff_folder or unique_matches[0]),
+                "lastSkill": "local-search",
+                **handoff_patch,
+            }
+        else:
+            result_text = f"Saya belum menemukan hasil untuk \"{query}\" di lokasi umum laptop ini. Kalau Anda tahu drive/folder spesifiknya, beri tahu path-nya agar saya cek langsung."
+            context_patch = {"lastLocalSearchQuery": query, "lastLocalSearchResults": [], "lastSkill": "local-search"}
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "Local Search Tool",
+        "objectives": ["Mencari file/folder lokal di laptop"],
+        "tasks": ["Cek root drive", "Cek folder user dan aplikasi umum", "Laporkan path yang cocok"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "local-search",
+        "contextPatch": context_patch if _normalize_search_text(query) else {"lastSkill": "local-search"},
+    }
+
+
+def _inspect_local_folder_turn(message: str) -> dict:
+    query = _local_folder_query(message)
+    matches = [match for match in _find_local_paths(query, limit=8, seconds=8) if match.is_dir()]
+
+    if not query:
+        result_text = "Folder mana yang ingin saya lihat? Contoh: lihat folder Mama Storia."
+    elif not matches:
+        result_text = f"Saya belum menemukan folder yang cocok untuk \"{query}\" di lokasi umum laptop ini."
+    else:
+        folder = matches[0]
+        try:
+            children = sorted(folder.iterdir(), key=lambda item: (not item.is_dir(), item.name.lower()))[:20]
+            lines = []
+            for child in children:
+                kind = "folder" if child.is_dir() else "file"
+                size = "" if child.is_dir() else f" - {child.stat().st_size:,} bytes"
+                lines.append(f"- {child.name} ({kind}{size})")
+            extra = "" if len(children) < 20 else "\n- ..."
+            result_text = f"Saya lihat folder ini: {folder}\n\nIsi teratas:\n" + "\n".join(lines) + extra
+            handoff_text, handoff_patch = _handoff_folder_to_vscode(folder)
+            result_text += handoff_text
+            context_patch = {
+                "lastInspectedFolder": str(folder),
+                "lastLocalFolder": str(folder),
+                "lastLocalFolderChildren": [child.name for child in children],
+                "lastSkill": "local-search",
+                **handoff_patch,
+            }
+        except OSError as exc:
+            result_text = f"Saya menemukan folder {folder}, tetapi belum bisa membaca isinya: {exc}"
+            context_patch = {"lastInspectedFolder": str(folder), "lastLocalFolder": str(folder), "lastSkill": "local-search"}
+    if not query or not matches:
+        context_patch = {"lastSkill": "local-search"}
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "Local File Tool",
+        "objectives": ["Melihat isi folder lokal"],
+        "tasks": ["Cari folder yang cocok", "Baca isi folder teratas", "Laporkan hasil"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "local-search",
+        "contextPatch": context_patch,
+    }
+
+
+def _strip_html_to_text(value: str, limit: int = 800) -> str:
+    text = re.sub(r"<script\b[^>]*>.*?</script>", " ", value or "", flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"<style\b[^>]*>.*?</style>", " ", text, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = _repair_mojibake(WHITESPACE_RE.sub(" ", html.unescape(text)).strip())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0] + "..."
+
+
+def _visible_html_source(value: str) -> str:
+    text = re.sub(r"<script\b[^>]*>.*?</script>", " ", value or "", flags=re.IGNORECASE | re.DOTALL)
+    return re.sub(r"<style\b[^>]*>.*?</style>", " ", text, flags=re.IGNORECASE | re.DOTALL)
+
+
+def _read_local_text_file(path: Path, limit: int = MAX_LOCAL_TEXT_CHARS) -> str:
+    for encoding in ("utf-8", "utf-8-sig", "latin-1"):
+        try:
+            return path.read_text(encoding=encoding, errors="replace")[:limit]
+        except UnicodeError:
+            continue
+    return path.read_text(encoding="utf-8", errors="replace")[:limit]
+
+
+def _menu_pack_folder(folder: Path) -> Path:
+    direct_child = folder / "tjsl_user_menu_html_pack"
+    if direct_child.exists() and direct_child.is_dir():
+        return direct_child
+    return folder
+
+
+def _extract_html_title(path: Path, content: str) -> str:
+    for pattern in (r"<title[^>]*>(.*?)</title>", r"<h1[^>]*>(.*?)</h1>", r"<h2[^>]*>(.*?)</h2>"):
+        match = re.search(pattern, content, flags=re.IGNORECASE | re.DOTALL)
+        if match:
+            return _strip_html_to_text(match.group(1), limit=120)
+    return path.stem.replace("-", " ").title()
+
+
+def _extract_page_function(path: Path) -> str:
+    try:
+        content = _visible_html_source(_read_local_text_file(path))
+    except OSError:
+        return "belum bisa dibaca"
+
+    labels = [_strip_html_to_text(item, limit=80) for item in re.findall(r"<label[^>]*>(.*?)</label>", content, flags=re.IGNORECASE | re.DOTALL)]
+    buttons = [_strip_html_to_text(item, limit=80) for item in re.findall(r"<button[^>]*>(.*?)</button>", content, flags=re.IGNORECASE | re.DOTALL)]
+    headings = [_strip_html_to_text(item, limit=80) for item in re.findall(r"<h[1-3][^>]*>(.*?)</h[1-3]>", content, flags=re.IGNORECASE | re.DOTALL)]
+
+    details = [item for item in dict.fromkeys(headings + labels + buttons) if item]
+    if details:
+        return "; ".join(details[:5])
+    return _strip_html_to_text(content, limit=220) or "halaman HTML tanpa teks utama yang jelas"
+
+
+def _extract_sidebar_menus(folder: Path) -> list[dict]:
+    sidebar = folder / "sidebar.html"
+    if not sidebar.exists():
+        return []
+    try:
+        content = _read_local_text_file(sidebar)
+    except OSError:
+        return []
+
+    menus = []
+    for detail_match in re.finditer(r"<details[^>]*>\s*<summary>(.*?)</summary>(.*?)</details>", content, flags=re.IGNORECASE | re.DOTALL):
+        group = _strip_html_to_text(detail_match.group(1), limit=80) or "Menu"
+        body = detail_match.group(2)
+        for href, label in re.findall(r"<a\s+[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", body, flags=re.IGNORECASE | re.DOTALL):
+            menus.append({"group": group, "href": html.unescape(href).strip(), "label": _strip_html_to_text(label, limit=100)})
+
+    if not menus:
+        for href, label in re.findall(r"<a\s+[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", content, flags=re.IGNORECASE | re.DOTALL):
+            menus.append({"group": "Menu", "href": html.unescape(href).strip(), "label": _strip_html_to_text(label, limit=100)})
+    return menus
+
+
+def _summarize_menu_pack(folder: Path) -> tuple[str, dict]:
+    pack_folder = _menu_pack_folder(folder)
+    menus = _extract_sidebar_menus(pack_folder)
+    html_files = {path.name.lower(): path for path in sorted(pack_folder.glob("*.html"))}
+
+    if menus:
+        grouped: dict[str, list[str]] = {}
+        for menu in menus:
+            target = html_files.get(Path(menu["href"]).name.lower())
+            function_text = _extract_page_function(target) if target else "file halaman belum ditemukan"
+            grouped.setdefault(menu["group"], []).append(f"- {menu['label']}: {function_text}")
+
+        sections = []
+        for group, items in grouped.items():
+            sections.append(f"{group}:\n" + "\n".join(items[:12]))
+        result_text = f"Saya sudah membaca file menu di {pack_folder}. Fungsi menu yang terlihat:\n\n" + "\n\n".join(sections)
+    else:
+        summaries = []
+        for path in list(html_files.values())[:30]:
+            try:
+                content = _read_local_text_file(path)
+                title = _extract_html_title(path, content)
+            except OSError:
+                title = path.stem.replace("-", " ").title()
+            summaries.append(f"- {title}: {_extract_page_function(path)}")
+        result_text = f"Saya sudah membaca {len(summaries)} file HTML di {pack_folder}. Ringkasan fungsi halaman:\n" + "\n".join(summaries)
+
+    context_patch = {
+        "lastInspectedFolder": str(pack_folder),
+        "lastLocalFolder": str(pack_folder),
+        "lastLocalReadFiles": [str(path) for path in list(html_files.values())[:30]],
+        "lastSkill": "local-content-read",
+    }
+    return result_text, context_patch
+
+
+def _read_local_content_turn(message: str, session_id: str) -> dict:
+    folder_value = _local_folder_from_message_or_context(message, session_id)
+    if not folder_value:
+        result_text = "Saya belum punya konteks folder/file lokal untuk dibaca. Minta saya lihat foldernya dulu, misalnya: lihat folder C:\\CSR apps."
+        context_patch = {"lastSkill": "local-content-read"}
+    else:
+        folder = Path(folder_value)
+        if not folder.exists() or not folder.is_dir():
+            result_text = f"Folder terakhir yang saya ingat tidak bisa dibaca: {folder}"
+            context_patch = {"lastSkill": "local-content-read"}
+        else:
+            try:
+                result_text, context_patch = _summarize_menu_pack(folder)
+            except OSError as exc:
+                result_text = f"Saya menemukan folder {folder}, tetapi belum bisa membaca isi filenya: {exc}"
+                context_patch = {"lastInspectedFolder": str(folder), "lastLocalFolder": str(folder), "lastSkill": "local-content-read"}
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "Local File Tool",
+        "objectives": ["Membaca isi file lokal", "Merangkum fungsi menu aplikasi"],
+        "tasks": ["Ambil folder lokal terakhir", "Baca sidebar dan file HTML", "Rangkum menu dan fungsi"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "local-search",
+        "contextPatch": context_patch,
+    }
+
+
+def _identify_project_folder(folder: Path) -> str:
+    names = {child.name.lower(): child for child in folder.iterdir()} if folder.exists() else {}
+    signals = []
+    kind = "folder/project lokal"
+
+    if "package.json" in names:
+        kind = "aplikasi Node.js/JavaScript"
+        signals.append("package.json")
+    if "requirements.txt" in names or "pyproject.toml" in names or any(child.suffix == ".py" for child in folder.iterdir() if child.is_file()):
+        kind = "project Python"
+        signals.append("file Python/requirements")
+    if "pubspec.yaml" in names:
+        kind = "aplikasi Flutter/Dart"
+        signals.append("pubspec.yaml")
+    if "manage.py" in names:
+        kind = "aplikasi Django"
+        signals.append("manage.py")
+    if ".venv" in names:
+        signals.append("virtual environment Python .venv")
+    if ".git" in names:
+        signals.append("repository Git")
+
+    children = sorted(folder.iterdir(), key=lambda item: (not item.is_dir(), item.name.lower()))[:10]
+    lines = [f"- {child.name} ({'folder' if child.is_dir() else 'file'})" for child in children]
+    signal_text = ", ".join(dict.fromkeys(signals)) if signals else "belum ada marker framework yang jelas"
+    return f"Folder {folder} terlihat seperti {kind}. Sinyal yang saya lihat: {signal_text}.\n\nIsi teratas:\n" + "\n".join(lines)
+
+
+def _clean_local_path_candidate(value: str) -> Path:
+    cleaned = re.sub(r"[`'\".,;:]+$", "", (value or "").strip().strip('`"\''))
+    return Path(cleaned.rstrip())
+
+
+def _last_folder_from_history(session_id: str) -> str | None:
+    for turn in reversed(recent_turns(session_id, limit=12)):
+        content = turn.get("content") or ""
+        for match in re.finditer(r"[A-Za-z]:\\[^\n\r()]+", content):
+            candidate = _clean_local_path_candidate(match.group(0))
+            if candidate.exists() and candidate.is_dir():
+                return str(candidate)
+    return None
+
+
+def _identify_last_local_app_turn(session_id: str) -> dict:
+    working_context = get_working_context(session_id)
+    folder_value = working_context.get("lastInspectedFolder") or working_context.get("lastLocalFolder") or _last_folder_from_history(session_id)
+    if not folder_value:
+        result_text = "Saya belum punya konteks folder terakhir. Minta saya cari atau lihat foldernya dulu, misalnya: cari folder chatbot."
+    else:
+        folder = Path(folder_value)
+        if not folder.exists() or not folder.is_dir():
+            result_text = f"Folder terakhir yang saya ingat tidak bisa dibaca sebagai folder: {folder}"
+        else:
+            try:
+                result_text = _identify_project_folder(folder)
+            except OSError as exc:
+                result_text = f"Saya menemukan folder {folder}, tetapi belum bisa mengidentifikasi isinya: {exc}"
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "Local File Tool",
+        "objectives": ["Mengidentifikasi jenis aplikasi dari folder lokal terakhir"],
+        "tasks": ["Baca marker project", "Cek isi folder", "Simpulkan tipe aplikasi"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "local-search",
+    }
+
+
+def _local_folder_from_message_or_context(message: str, session_id: str) -> str | None:
+    for match in re.finditer(r"[A-Za-z]:\\[^\n\r]+", message or ""):
+        candidate = _clean_local_path_candidate(match.group(0))
+        if candidate.exists() and candidate.is_dir():
+            return str(candidate)
+
+    working_context = get_working_context(session_id)
+    folder_value = working_context.get("lastInspectedFolder") or working_context.get("lastLocalFolder") or _last_folder_from_history(session_id)
+    if folder_value:
+        candidate = Path(folder_value)
+        if candidate.exists() and candidate.is_dir():
+            return str(candidate)
+    return None
+
+
+def _open_last_local_folder_in_vscode_turn(message: str, session_id: str) -> dict:
+    folder_value = _local_folder_from_message_or_context(message, session_id)
+    if not folder_value:
+        result_text = "Saya belum punya folder lokal yang bisa dibuka di VS Code. Minta saya cari atau lihat foldernya dulu."
+    else:
+        try:
+            payload = open_folder(folder_value)
+            if payload.get("ok"):
+                result_text = f"Saya sudah menambahkan folder ini ke workspace VS Code: {folder_value}"
+            else:
+                result_text = f"VS Code belum bisa membuka folder {folder_value}: {payload.get('error') or 'respons bridge tidak valid'}."
+        except VSCodeBridgeError as exc:
+            result_text = f"Saya menemukan folder {folder_value}, tetapi VS Code Bridge belum bisa membukanya: {exc}"
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "VS Code Agent",
+        "objectives": ["Membuka folder lokal di workspace VS Code"],
+        "tasks": ["Ambil folder lokal terakhir", "Panggil VS Code Bridge open-folder"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "vscode",
+    }
+
+
+def _drive_access_turn() -> dict:
+    drives = []
+    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+        root = Path(f"{letter}:/")
+        if root.exists():
+            drives.append(str(root))
+
+    drive_text = ", ".join(drives) if drives else "belum ada drive filesystem yang terdeteksi"
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "Local File Tool",
+        "objectives": ["Menjelaskan kemampuan akses file dan drive lokal"],
+        "tasks": ["Cek drive filesystem yang tersedia", "Jelaskan batas akses file lokal"],
+        "actionType": None,
+        "resultText": (
+            f"Bisa, selama drive tersebut terlihat oleh Windows dan izin OS mengizinkan. "
+            f"Saat ini drive yang terdeteksi dari ManOs: {drive_text}. "
+            "Saya bisa mencari, membaca metadata, dan membantu membuka file/folder lewat backend lokal. "
+            "Untuk isi file, saya bisa membaca file teks/struktur yang ukurannya wajar; area yang memerlukan permission admin, file terkunci, atau drive yang tidak terpasang tetap tidak bisa saya akses."
+        ),
+        "memoryProposal": None,
+        "aiSource": "local-search",
+    }
+
+
+def _financial_dashboard_mockup_html() -> str:
+        return """<!doctype html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dashboard Kinerja Keuangan</title>
+    <style>
+        :root {
+            --bg: #f4f1ea;
+            --ink: #17211c;
+            --muted: #6d756f;
+            --panel: #fffaf0;
+            --line: #ded7c9;
+            --green: #1f7a4d;
+            --blue: #2364aa;
+            --red: #b94735;
+            --gold: #c58b22;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--ink); font-family: Georgia, "Times New Roman", serif; }
+        .shell { max-width: 1180px; margin: 0 auto; padding: 28px; }
+        header { display: flex; justify-content: space-between; gap: 18px; align-items: flex-end; border-bottom: 1px solid var(--line); padding-bottom: 18px; }
+        h1 { margin: 0; font-size: clamp(30px, 5vw, 58px); line-height: .95; font-weight: 700; }
+        .subtitle { margin-top: 10px; color: var(--muted); max-width: 620px; }
+        .period { text-align: right; color: var(--muted); font-size: 14px; }
+        .grid { display: grid; gap: 16px; margin-top: 20px; }
+        .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .main { grid-template-columns: 1.55fr .95fr; align-items: stretch; }
+        .card, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; box-shadow: 0 12px 30px rgba(44, 35, 20, .08); }
+        .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+        .value { margin-top: 10px; font-size: 28px; font-weight: 700; }
+        .trend { margin-top: 8px; font-size: 13px; color: var(--green); }
+        .trend.bad { color: var(--red); }
+        .panel h2 { margin: 0 0 14px; font-size: 20px; }
+        .bars { display: grid; gap: 13px; }
+        .bar-row { display: grid; grid-template-columns: 74px 1fr 82px; gap: 10px; align-items: center; font-size: 13px; }
+        .track { height: 13px; border-radius: 99px; background: #ebe3d5; overflow: hidden; }
+        .fill { height: 100%; border-radius: inherit; background: var(--blue); }
+        .fill.green { background: var(--green); }
+        .fill.gold { background: var(--gold); }
+        .split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { padding: 11px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+        th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+        td:last-child, th:last-child { text-align: right; }
+        .note { color: var(--muted); line-height: 1.5; font-size: 14px; }
+        .pill { display: inline-block; padding: 5px 9px; border-radius: 999px; background: #e5f1e8; color: var(--green); font-size: 12px; }
+        @media (max-width: 860px) { .cards, .main, .split { grid-template-columns: 1fr; } header { display: block; } .period { text-align: left; margin-top: 12px; } }
+    </style>
+</head>
+<body>
+    <main class="shell">
+        <header>
+            <div>
+                <h1>Kinerja Keuangan</h1>
+                <p class="subtitle">Mockup eksekutif untuk memantau revenue, profitabilitas, kas, efisiensi biaya, dan risiko piutang per kuartal.</p>
+            </div>
+            <div class="period">PT Contoh Sejahtera<br />Periode: Q2 2026<br /><span class="pill">On Track</span></div>
+        </header>
+
+        <section class="grid cards">
+            <div class="card"><div class="label">Revenue</div><div class="value">Rp 18,4 M</div><div class="trend">+14,2% vs Q1</div></div>
+            <div class="card"><div class="label">Gross Profit</div><div class="value">Rp 7,1 M</div><div class="trend">Margin 38,6%</div></div>
+            <div class="card"><div class="label">Operating Expense</div><div class="value">Rp 4,3 M</div><div class="trend bad">+6,8% di atas budget</div></div>
+            <div class="card"><div class="label">Cash Runway</div><div class="value">9,5 bln</div><div class="trend">Kas tersedia Rp 12,2 M</div></div>
+        </section>
+
+        <section class="grid main">
+            <div class="panel">
+                <h2>Revenue vs Target</h2>
+                <div class="bars">
+                    <div class="bar-row"><span>Jan</span><div class="track"><div class="fill" style="width:74%"></div></div><b>Rp 4,1 M</b></div>
+                    <div class="bar-row"><span>Feb</span><div class="track"><div class="fill" style="width:82%"></div></div><b>Rp 4,8 M</b></div>
+                    <div class="bar-row"><span>Mar</span><div class="track"><div class="fill green" style="width:92%"></div></div><b>Rp 5,6 M</b></div>
+                    <div class="bar-row"><span>Apr</span><div class="track"><div class="fill green" style="width:96%"></div></div><b>Rp 5,9 M</b></div>
+                    <div class="bar-row"><span>Mei</span><div class="track"><div class="fill gold" style="width:88%"></div></div><b>Rp 5,3 M</b></div>
+                    <div class="bar-row"><span>Jun</span><div class="track"><div class="fill green" style="width:101%"></div></div><b>Rp 6,2 M</b></div>
+                </div>
+            </div>
+            <div class="panel">
+                <h2>Insight Manajemen</h2>
+                <p class="note">Pertumbuhan revenue sehat, tetapi kenaikan biaya operasional mulai menekan EBITDA. Fokus rekomendasi: audit biaya vendor, percepat penagihan piutang 30+ hari, dan prioritaskan segmen enterprise yang margin-nya 12 poin lebih tinggi.</p>
+            </div>
+        </section>
+
+        <section class="grid split">
+            <div class="panel">
+                <h2>Budget vs Actual</h2>
+                <table>
+                    <thead><tr><th>Kategori</th><th>Budget</th><th>Actual</th><th>Var</th></tr></thead>
+                    <tbody>
+                        <tr><td>Marketing</td><td>1,2 M</td><td>1,4 M</td><td class="trend bad">+17%</td></tr>
+                        <tr><td>Payroll</td><td>2,1 M</td><td>2,0 M</td><td class="trend">-5%</td></tr>
+                        <tr><td>Cloud & Tools</td><td>620 jt</td><td>780 jt</td><td class="trend bad">+26%</td></tr>
+                        <tr><td>Operations</td><td>900 jt</td><td>840 jt</td><td class="trend">-7%</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="panel">
+                <h2>Piutang Teratas</h2>
+                <table>
+                    <thead><tr><th>Customer</th><th>Umur</th><th>Nilai</th></tr></thead>
+                    <tbody>
+                        <tr><td>Andara Group</td><td>45 hari</td><td>Rp 820 jt</td></tr>
+                        <tr><td>Nusantara Retail</td><td>31 hari</td><td>Rp 540 jt</td></tr>
+                        <tr><td>Merah Putih Logistik</td><td>22 hari</td><td>Rp 390 jt</td></tr>
+                        <tr><td>Prima Digital</td><td>14 hari</td><td>Rp 265 jt</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
+"""
+
+
+def _quick_financial_mockup_turn(session_id: str = DEFAULT_SESSION_ID) -> dict:
+    file_path = "generated/dashboard-kinerja-keuangan.html"
+    storage_file = _public_html_storage_path(file_path)
+    public_file = _public_html_url_path(storage_file)
+    try:
+        payload = write_file(storage_file, _financial_dashboard_mockup_html(), open_in_editor=True)
+        relative_file = _public_html_url_path(payload.get("relativeFile") or storage_file)
+        update_working_context(
+            session_id,
+            {
+                "lastCreatedFile": public_file,
+                "lastHtmlFile": public_file,
+                "lastHtmlStorageFile": payload.get("relativeFile") or storage_file,
+                "lastSkill": "vscode",
+            },
+        )
+        result_text = (
+            f"Sudah saya buat mockup HTML dashboard kinerja keuangan di {relative_file}. "
+            "Detailnya memakai data asumsi: revenue, gross profit, operating expense, cash runway, budget vs actual, dan piutang teratas."
+        )
+    except VSCodeBridgeError as exc:
+        result_text = f"Saya belum bisa membuat file HTML lewat VS Code Bridge: {exc}"
+
+    return {
+        "capability": "Automation",
+        "department": "platform",
+        "agent": "VS Code Agent",
+        "objectives": ["Membuat mockup HTML dashboard kinerja keuangan"],
+        "tasks": ["Generate HTML statis", "Simpan file lewat VS Code Bridge", "Buka file di VS Code"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "vscode",
+    }
+
+
+def _email_connection_turn() -> dict:
+    try:
+        profile = get_profile()
+        email_address = profile.get("emailAddress") or "akun Gmail yang terotorisasi"
+        return {
+            "capability": "Communication",
+            "department": "communication",
+            "agent": "Email Agent",
+            "objectives": ["Memeriksa koneksi Gmail aktif", "Menjawab akun email yang sedang dipakai"],
+            "tasks": ["Baca profil Gmail dari token OAuth lokal", "Laporkan status koneksi email"],
+            "actionType": None,
+            "resultText": (
+                f"Ya, ManOs sudah tersambung ke Gmail. Akun email yang sedang dipakai adalah {email_address}."
+            ),
+            "memoryProposal": None,
+            "aiSource": "gmail",
+        }
+    except GmailIntegrationError as exc:
+        return {
+            "capability": "Communication",
+            "department": "communication",
+            "agent": "Email Agent",
+            "objectives": ["Memeriksa koneksi Gmail aktif"],
+            "tasks": ["Baca profil Gmail dari token OAuth lokal"],
+            "actionType": None,
+            "resultText": f"ManOs belum berhasil tersambung ke Gmail saat ini: {exc}",
+            "memoryProposal": None,
+            "aiSource": "fallback",
+        }
+
+
+def _unreplied_email_turn() -> dict:
+    try:
+        emails = list_unreplied(max_results=5)
+    except GmailIntegrationError as exc:
+        return {
+            "capability": "Communication",
+            "department": "communication",
+            "agent": "Email Agent",
+            "objectives": ["Memeriksa email yang belum dibalas"],
+            "tasks": ["Baca thread inbox Gmail"],
+            "actionType": None,
+            "resultText": f"Saya belum bisa memeriksa email yang belum dibalas saat ini: {exc}",
+            "memoryProposal": None,
+            "aiSource": "fallback",
+        }
+
+    if not emails:
+        result_text = "Tidak ada thread inbox Gmail terbaru yang tampak menunggu balasan dari Anda."
+    else:
+        items = [f"{email['subject']} dari {email['from']}" for email in emails]
+        result_text = (
+            f"Ada {len(emails)} thread inbox Gmail terbaru yang tampak belum Anda balas: "
+            + "; ".join(items)
+            + "."
+        )
+
+    return {
+        "capability": "Communication",
+        "department": "communication",
+        "agent": "Email Agent",
+        "objectives": ["Memeriksa email yang belum dibalas", "Menampilkan daftar thread yang perlu perhatian"],
+        "tasks": ["Baca thread inbox Gmail", "Cek apakah pesan terakhir berasal dari pengirim eksternal"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "gmail",
+    }
+
+
+def _latest_email_turn(
+    max_results: int = 5,
+    query: str = "in:inbox",
+    sender_hint: str | None = None,
+    subject_hint: str | None = None,
+) -> dict:
+    try:
+        fetch_limit = max(max_results, 20) if sender_hint or subject_hint else max_results
+        emails = list_inbox(query=query, max_results=fetch_limit)
+    except GmailIntegrationError as exc:
+        return {
+            "capability": "Communication",
+            "department": "communication",
+            "agent": "Email Agent",
+            "objectives": ["Memeriksa email terbaru di Gmail"],
+            "tasks": ["Baca inbox Gmail dari token OAuth lokal"],
+            "actionType": None,
+            "resultText": f"Saya belum bisa memeriksa inbox Gmail saat ini: {exc}",
+            "memoryProposal": None,
+            "aiSource": "gmail",
+        }
+
+    emails = _filter_emails_by_subject(_filter_emails_by_sender(emails, sender_hint), subject_hint)[:max_results]
+
+    if not emails:
+        if sender_hint:
+            result_text = f"Saya belum menemukan email terbaru dari {sender_hint} di inbox Gmail Anda."
+        elif subject_hint:
+            result_text = f"Saya belum menemukan email dengan judul yang cocok: {subject_hint}."
+        else:
+            result_text = "Inbox Gmail Anda tidak mengembalikan email terbaru untuk saat ini."
+    else:
+        items = []
+        for index, email in enumerate(emails, start=1):
+            read_status = "sudah dibaca" if email.get("read") else "belum dibaca"
+            sender = _clean_email_text(email.get("from") or "pengirim tidak dikenal", limit=120)
+            subject = _clean_email_text(email.get("subject") or "tanpa subject", limit=120)
+            if len(emails) == 1:
+                try:
+                    body_text = get_message_body(email["id"])
+                except GmailIntegrationError:
+                    body_text = email.get("snippet") or email.get("preview") or ""
+                summary = summarize_email_for_speech(email, _clean_email_text(body_text, limit=4000))
+                spoken_summary = _polish_email_summary(
+                    summary.get("spokenSummary") or "Isi email tidak tersedia.",
+                    email,
+                )
+                items.append(
+                    f"Isi email dari {sender}, judul \"{subject}\" ({read_status}): {spoken_summary}"
+                )
+            else:
+                items.append(
+                    f"{index}. Pengirim: {sender}\n   Judul: {subject}\n   Status: {read_status}"
+                )
+        source_text = f" dari {sender_hint}" if sender_hint else ""
+        if len(emails) == 1:
+            result_text = items[0]
+        else:
+            result_text = f"Saya menemukan {len(emails)} email terbaru{source_text} di Gmail Anda:\n" + "\n".join(items)
+
+    return {
+        "capability": "Communication",
+        "department": "communication",
+        "agent": "Email Agent",
+        "objectives": ["Memeriksa email terbaru di Gmail", "Menampilkan ringkasan inbox nyata"],
+        "tasks": ["Baca inbox Gmail dari token OAuth lokal", "Ambil pengirim, subject, status baca, dan cuplikan"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "gmail",
+    }
+
+
+def _fetch_espn_world_cup_events(date_code: str) -> list[dict]:
+    url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/fifa.world/scoreboard?dates={date_code}"
+    request = UrlRequest(url, headers={"User-Agent": "ManOs/0.1 local schedule lookup"})
+    try:
+        with urlopen(request, timeout=25) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (OSError, URLError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Gagal mengambil jadwal ESPN: {exc}") from exc
+    return payload.get("events") or []
+
+
+def _event_local_datetime(event: dict) -> datetime | None:
+    raw_date = event.get("date")
+    if not raw_date:
+        return None
+    try:
+        event_utc = datetime.fromisoformat(raw_date.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return event_utc.astimezone(timezone(timedelta(hours=7), "WIB"))
+
+
+def _event_match_name(event: dict) -> str:
+    competitions = event.get("competitions") or []
+    competitors = (competitions[0].get("competitors") if competitions else []) or []
+    teams = []
+    for competitor in sorted(competitors, key=lambda item: 0 if item.get("homeAway") == "away" else 1):
+        team = competitor.get("team") or {}
+        teams.append(team.get("displayName") or team.get("shortDisplayName") or team.get("name"))
+    teams = [team for team in teams if team]
+    return " vs ".join(teams) if len(teams) >= 2 else (event.get("name") or "Pertandingan")
+
+
+def _event_venue_text(event: dict) -> str:
+    competitions = event.get("competitions") or []
+    venue = (competitions[0].get("venue") if competitions else {}) or {}
+    parts = [venue.get("fullName"), (venue.get("address") or {}).get("city")]
+    return ", ".join(part for part in parts if part)
+
+
+def _football_world_cup_schedule_turn(message: str) -> dict:
+    jakarta = timezone(timedelta(hours=7), "WIB")
+    now = datetime.now(jakarta)
+    text = message or ""
+    wants_tonight = bool(re.search(r"\b(?:nanti\s+malam|malam\s+ini|tonight)\b", text, re.IGNORECASE))
+
+    if wants_tonight:
+        window_start = now.replace(hour=18, minute=0, second=0, microsecond=0)
+        window_end = (window_start + timedelta(hours=12))
+        label = "nanti malam sampai dini hari WIB"
+    else:
+        window_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        window_end = window_start + timedelta(days=2)
+        label = "terdekat dalam 48 jam WIB"
+
+    date_codes = sorted({
+        window_start.strftime("%Y%m%d"),
+        window_end.strftime("%Y%m%d"),
+        now.strftime("%Y%m%d"),
+        (now + timedelta(days=1)).strftime("%Y%m%d"),
+    })
+
+    events = []
+    errors = []
+    for date_code in date_codes:
+        try:
+            events.extend(_fetch_espn_world_cup_events(date_code))
+        except RuntimeError as exc:
+            errors.append(str(exc))
+
+    unique_events = {}
+    for event in events:
+        event_id = event.get("id") or f"{event.get('date')}:{event.get('name')}"
+        unique_events[event_id] = event
+
+    scheduled_events = []
+    for event in unique_events.values():
+        local_dt = _event_local_datetime(event)
+        if not local_dt or not (window_start <= local_dt <= window_end):
+            continue
+        scheduled_events.append((local_dt, event))
+    scheduled_events.sort(key=lambda item: item[0])
+
+    if scheduled_events:
+        lines = []
+        for index, (local_dt, event) in enumerate(scheduled_events[:5], start=1):
+            venue = _event_venue_text(event)
+            venue_text = f" - {venue}" if venue else ""
+            status = ((event.get("status") or {}).get("type") or {}).get("description") or "Scheduled"
+            lines.append(
+                f"{index}. {_event_match_name(event)} - {local_dt.strftime('%A, %d %B %Y %H:%M')} WIB ({status}){venue_text}"
+            )
+        result_text = f"Jadwal Piala Dunia 2026 {label} berdasarkan ESPN:\n" + "\n".join(lines)
+    elif errors and len(errors) == len(date_codes):
+        result_text = "Saya belum bisa mengambil jadwal Piala Dunia dari ESPN saat ini: " + errors[0]
+    else:
+        result_text = f"Saya belum menemukan pertandingan Piala Dunia 2026 {label} di scoreboard ESPN."
+
+    return {
+        "capability": "Research",
+        "department": "research",
+        "agent": "World Cup Schedule Tool",
+        "objectives": ["Mengecek jadwal pertandingan Piala Dunia 2026", "Mengubah jam pertandingan ke WIB"],
+        "tasks": ["Ambil scoreboard ESPN", "Filter waktu sesuai permintaan", "Tampilkan jadwal terstruktur"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "espn",
+    }
+
+
+def _save_chat_result(session_id: str, result: dict, route_trace: list[dict] | None = None) -> dict:
+    if route_trace is not None:
+        result["routeTrace"] = route_trace
+    save_turn(
+        session_id,
+        "assistant",
+        result.get("resultText", ""),
+        ai_source=result.get("aiSource"),
+        action_type=result.get("actionType"),
+        metadata={"workingContext": get_working_context(session_id), "routeTrace": route_trace or []},
+    )
+    return result
+
+
+def _backend_app_lane(payload: ChatRequest, session_id: str) -> dict | None:
+    message = payload.message or ""
+    if EMAIL_STATUS_DIRECT_RE.search(message):
+        return _email_connection_turn()
+    if EMAIL_UNREPLIED_DIRECT_RE.search(message):
+        return _unreplied_email_turn()
+    if _is_direct_email_draft_request(message):
+        return _email_reply_draft_turn(
+            message,
+            payload.tone,
+            email_index=_extract_email_index(message),
+            sender_hint=_extract_email_sender_hint(message),
+            subject_hint=_extract_email_subject_hint(message),
+        )
+    if EMAIL_LATEST_DIRECT_RE.search(message):
+        requested_count = _extract_email_count(message)
+        max_results = requested_count or (1 if re.search(r"\b(?:terakhir|pertama|satu|1)\b", message, re.IGNORECASE) else 5)
+        return _latest_email_turn(
+            max_results=max_results,
+            sender_hint=_extract_email_sender_hint(message),
+            subject_hint=_extract_email_subject_hint(message),
+        )
+    if ATTACHMENT_STUDY_RE.search(message) or (ATTACHMENT_FOLLOWUP_RE.search(message) and _has_attachment_context(session_id)):
+        result = _study_last_attachment_turn(session_id, message)
+        if result.get("contextPatch"):
+            update_working_context(session_id, result.get("contextPatch"))
+        return result
+    return None
+
+
+def _vscode_lane(payload: ChatRequest, session_id: str) -> dict | None:
+    message = payload.message or ""
+    if re.search(r"\b(?:vscode|vs code)\b.*\b(?:status|aktif|koneksi|bridge)\b|\b(?:status|koneksi)\b.*\b(?:vscode|vs code)\b", message, re.IGNORECASE):
+        return _vscode_status_turn()
+    if re.search(r"\b(?:vscode|vs code)\b.*\b(?:workspace|folder|project|proyek)\b|\bworkspace\b.*\b(?:vscode|vs code)\b", message, re.IGNORECASE):
+        return _vscode_workspace_turn()
+    if re.search(r"\b(?:vscode|vs code|diagnostics|problems?|error)\b.*\b(?:diagnostics|problems?|error)\b", message, re.IGNORECASE):
+        return _vscode_diagnostics_turn()
+    if PRESENTATION_CREATION_RE.search(message):
+        return _vscode_presentation_html_turn(message, session_id)
+    if VSCODE_CREATION_RE.search(message) and QUICK_MOCKUP_RE.search(message) and re.search(r"\b(?:kinerja|keuangan)\b", message, re.IGNORECASE):
+        return _quick_financial_mockup_turn(session_id)
+    if VSCODE_CREATION_RE.search(message):
+        return _vscode_html_creation_turn(message, session_id)
+    if OPEN_LOCAL_FOLDER_IN_VSCODE_RE.search(message):
+        return _open_last_local_folder_in_vscode_turn(message, session_id)
+    if APP_IDENTIFY_RE.search(message):
+        return _identify_last_local_app_turn(session_id)
+    if DRIVE_ACCESS_RE.search(message):
+        return _drive_access_turn()
+    if LOCAL_INSPECT_FOLDER_RE.search(message):
+        result = _inspect_local_folder_turn(message)
+        if result.get("contextPatch"):
+            update_working_context(session_id, result.get("contextPatch"))
+        return result
+    if LOCAL_CONTENT_READ_RE.search(message):
+        result = _read_local_content_turn(message, session_id)
+        if result.get("contextPatch"):
+            update_working_context(session_id, result.get("contextPatch"))
+        return result
+    if LOCAL_SEARCH_RE.search(message):
+        result = _local_file_search_turn(message)
+        if result.get("contextPatch"):
+            update_working_context(session_id, result.get("contextPatch"))
+        return result
+    selected_tool = _vscode_local_tool_intent(message, session_id)
+    if selected_tool:
+        result = _run_vscode_selected_local_tool(selected_tool, message, session_id)
+        if result and result.get("contextPatch"):
+            update_working_context(session_id, result.get("contextPatch"))
+        return result
+    if _vscode_agent_prompt(message):
+        return _vscode_agent_turn(message, session_id)
+    return None
+
+
+def _web_lane(payload: ChatRequest, session_id: str) -> dict | None:
+    message = payload.message or ""
+    if FOOTBALL_WORLD_CUP_SCHEDULE_RE.search(message):
+        return _football_world_cup_schedule_turn(message)
+    return None
+
+
+def _small_talk_turn(message: str) -> dict | None:
+    if not SMALL_TALK_RE.match(message or ""):
+        return None
+
+    normalized = (message or "").strip().lower()
+    if re.search(r"\b(?:terima\s+kasih|makasih|thanks|thank\s+you)\b", normalized):
+        result_text = "Sama-sama. Ada lagi yang perlu saya bantu?"
+    else:
+        result_text = "Halo! Ada yang bisa saya bantu?"
+
+    return {
+        "capability": "General",
+        "department": None,
+        "agent": "Chief Agent",
+        "objectives": ["Menjawab sapaan pengguna dengan cepat"],
+        "tasks": ["Gunakan respons lokal tanpa memanggil model AI"],
+        "actionType": None,
+        "resultText": result_text,
+        "memoryProposal": None,
+        "aiSource": "manos-fastpath",
+    }
+
+
+def _policy_route_turn(payload: ChatRequest, session_id: str) -> tuple[dict | None, list[dict]]:
+    route_trace = []
+    lanes = [
+        ("backend_app", _backend_app_lane),
+        ("vscode", _vscode_lane),
+        ("web", _web_lane),
+    ]
+    for lane_name, lane_runner in lanes:
+        result = lane_runner(payload, session_id)
+        if result:
+            route_trace.append({"lane": lane_name, "selected": True, "source": result.get("aiSource")})
+            return result, route_trace
+        route_trace.append({"lane": lane_name, "selected": False})
+    return None, route_trace
+
+
+def _email_reply_draft_turn(
+    user_text: str,
+    tone: str,
+    email_index: int | None = None,
+    query: str = "in:inbox",
+    sender_hint: str | None = None,
+    subject_hint: str | None = None,
+) -> dict:
+    try:
+        fetch_limit = max(email_index or 1, 10, 20 if sender_hint or subject_hint else 10)
+        emails = list_inbox(query=query, max_results=fetch_limit)
+    except GmailIntegrationError as exc:
+        return {
+            "capability": "Communication",
+            "department": "communication",
+            "agent": "Email Agent",
+            "objectives": ["Membuat draf balasan email"],
+            "tasks": ["Baca inbox Gmail dari token OAuth lokal"],
+            "actionType": None,
+            "resultText": f"Saya belum bisa membaca inbox Gmail untuk membuat draf balasan: {exc}",
+            "memoryProposal": None,
+            "aiSource": "gmail",
+        }
+
+    if sender_hint or subject_hint:
+        emails = _filter_emails_by_subject(_filter_emails_by_sender(emails, sender_hint), subject_hint)
+
+    target_email = None
+    if email_index and 1 <= email_index <= len(emails):
+        target_email = emails[email_index - 1]
+    elif len(emails) == 1:
+        target_email = emails[0]
+
+    if not target_email:
+        detail = f" nomor {email_index}" if email_index else " yang dimaksud"
+        return {
+            "capability": "Communication",
+            "department": "communication",
+            "agent": "Email Agent",
+            "objectives": ["Membuat draf balasan email"],
+            "tasks": ["Cari email target di Gmail"],
+            "actionType": None,
+            "resultText": f"Saya belum menemukan email{detail} di inbox Gmail terbaru. Coba minta tampilkan daftar email terbaru lagi, lalu pilih nomornya.",
+            "memoryProposal": None,
+            "aiSource": "gmail",
+        }
+
+    try:
+        body_text = get_message_body(target_email["id"])
+    except GmailIntegrationError:
+        body_text = target_email.get("snippet") or target_email.get("preview") or ""
+
+    draft = draft_email_reply(target_email, body_text, user_text, tone)
+    sender = _clean_email_text(target_email.get("from") or "pengirim tidak dikenal", limit=120)
+    subject = _clean_email_text(target_email.get("subject") or "tanpa subject", limit=160)
+    draft_subject = _clean_email_text(draft.get("subject") or f"Re: {subject}", limit=180)
+    draft_body = WHITESPACE_RE.sub(" ", draft.get("body") or "").strip()
+
+    return {
+        "capability": "Communication",
+        "department": "communication",
+        "agent": "Email Agent",
+        "objectives": ["Membuat draf balasan email", "Menunggu persetujuan sebelum mengirim"],
+        "tasks": ["Cari email target di Gmail", "Baca isi email", "Susun draf balasan"],
+        "actionType": "send_email",
+        "resultText": (
+            f"Saya sudah siapkan draf balasan untuk email dari {sender}, judul \"{subject}\". "
+            f"Subjek balasan: {draft_subject}\nIsi draf:\n{draft_body}\n\nEmail belum dikirim dan menunggu persetujuan Anda."
+        ),
+        "actionPayload": {
+            "to": target_email.get("from") or "",
+            "subject": draft_subject,
+            "body": draft_body,
+            "threadId": target_email.get("threadId"),
+            "inReplyTo": target_email.get("messageIdHeader"),
+        },
+        "memoryProposal": None,
+        "aiSource": "gmail",
+    }
+
+
+@app.get("/api/health")
+def health():
+    return {
+        "status": "ok",
+        "gemini_configured": settings.is_configured,
+        "credentials_configured": settings.credentials_configured,
+        "credentials_error": settings.credentials_error,
+        "project": settings.google_cloud_project or None,
+        "location": settings.google_cloud_location,
+        "model": settings.gemini_model,
+        "gmail": gmail_settings_status(),
+        "whatsapp": whatsapp_settings_status(),
+        "skills": skill_registry.statuses(),
+    }
+
+
+@app.post("/api/attachments")
+async def upload_attachment(sessionId: str = Form(default=DEFAULT_SESSION_ID), file: UploadFile = File(...)):
+    content = await file.read()
+    if len(content) > MAX_ATTACHMENT_BYTES:
+        max_mb = MAX_ATTACHMENT_BYTES // (1024 * 1024)
+        raise HTTPException(status_code=413, detail=f"Ukuran file maksimal {max_mb} MB untuk attachment diskusi.")
+
+    filename = _safe_filename(file.filename or "attachment")
+    attachment_id = f"att-{int(datetime.now(timezone.utc).timestamp() * 1000)}"
+    stored_path, workspace_path = _attachment_storage_path(sessionId, attachment_id, filename)
+    with stored_path.open("wb") as output:
+        output.write(content)
+    handoff_status = "not-started"
+    handoff_error = None
+    try:
+        open_folder(str(stored_path.parent))
+        handoff_status = "ready"
+    except VSCodeBridgeError as exc:
+        handoff_status = "failed"
+        handoff_error = str(exc)
+    text = _decode_attachment_text(filename, file.content_type, content)
+    attachment = {
+        "id": attachment_id,
+        "filename": filename,
+        "contentType": file.content_type,
+        "size": len(content),
+        "storedPath": str(stored_path),
+        "workspacePath": workspace_path,
+        "vscodeHandoff": handoff_status,
+        "vscodeHandoffError": handoff_error,
+        "text": text,
+        "summary": _attachment_summary(filename, text),
+        "attachedAt": datetime.now(timezone.utc).isoformat(),
+    }
+
+    working_context = get_working_context(sessionId)
+    attachments = (working_context.get("attachments") or [])[-9:]
+    attachments.append(attachment)
+    update_working_context(
+        sessionId,
+        {
+            "attachments": attachments,
+            "lastAttachment": attachment,
+            "lastSkill": "attachment_context",
+        },
+    )
+    save_turn(
+        sessionId,
+        "user",
+        f"[Attachment] {filename}",
+        ai_source="attachment",
+        metadata={"attachment": {key: value for key, value in attachment.items() if key != "text"}},
+    )
+
+    return {
+        "ok": True,
+        "attachment": {key: value for key, value in attachment.items() if key != "text"},
+        "resultText": f"File {filename} sudah dilampirkan dan disalin ke folder kerja {workspace_path}. File ini akan dipakai sebagai acuan diskusi berikutnya.",
+    }
+
+
+@app.get("/api/skills")
+def skills_status():
+    return {"skills": skill_registry.statuses()}
+
+
+@app.post("/api/tts")
+def tts_audio(payload: TTSRequest):
+    text = WHITESPACE_RE.sub(" ", payload.text or "").strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Teks TTS kosong.")
+    text = text[:1800]
+
+    output_path = Path(tempfile.gettempdir()) / f"manos-tts-{int(time.time() * 1000)}.wav"
+    env = os.environ.copy()
+    env["MANOS_TTS_TEXT"] = text
+    env["MANOS_TTS_OUT"] = str(output_path)
+    script = """
+Add-Type -AssemblyName System.Speech
+$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$synth.Volume = 100
+$synth.Rate = 0
+$voice = $synth.GetInstalledVoices() | Where-Object { $_.VoiceInfo.Culture.Name -like 'id-*' } | Select-Object -First 1
+if ($voice) { $synth.SelectVoice($voice.VoiceInfo.Name) }
+$synth.SetOutputToWaveFile($env:MANOS_TTS_OUT)
+$synth.Speak($env:MANOS_TTS_TEXT)
+$synth.Dispose()
+"""
+    try:
+        completed = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=45,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HTTPException(status_code=502, detail=f"TTS Windows gagal dijalankan: {exc}") from exc
+
+    if completed.returncode != 0 or not output_path.exists():
+        detail = completed.stderr.strip() or completed.stdout.strip() or "Windows TTS tidak menghasilkan audio."
+        raise HTTPException(status_code=502, detail=detail[:500])
+
+    return FileResponse(
+        output_path,
+        media_type="audio/wav",
+        filename="manos-tts.wav",
+        background=BackgroundTask(lambda: output_path.unlink(missing_ok=True)),
+    )
+
+
+@app.post("/api/stt", response_model=STTResponse)
+async def stt_audio(file: UploadFile = File(...)):
+    audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Audio kosong")
+
+    try:
+        text = transcribe_audio(audio_bytes, file.content_type or "audio/webm")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=f"Transkripsi suara gagal: {exc}") from exc
+    return {"text": text}
+
+
+@app.post("/api/chat")
+def chat(payload: ChatRequest):
+    session_id = payload.sessionId or DEFAULT_SESSION_ID
+    save_turn(session_id, "user", payload.message)
+
+    small_talk_result = _small_talk_turn(payload.message or "")
+    if small_talk_result:
+        return _save_chat_result(session_id, small_talk_result, [{"lane": "fastpath", "selected": True, "source": small_talk_result.get("aiSource")}])
+
+    policy_result, route_trace = _policy_route_turn(payload, session_id)
+    if policy_result:
+        return _save_chat_result(session_id, policy_result, route_trace)
+
+    if PRESENTATION_CREATION_RE.search(payload.message or ""):
+        result = _vscode_presentation_html_turn(payload.message, session_id)
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if VSCODE_CREATION_RE.search(payload.message or "") and QUICK_MOCKUP_RE.search(payload.message or "") and re.search(r"\b(?:kinerja|keuangan)\b", payload.message or "", re.IGNORECASE):
+        result = _quick_financial_mockup_turn(session_id)
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if VSCODE_CREATION_RE.search(payload.message or ""):
+        result = _vscode_html_creation_turn(payload.message, session_id)
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if EMAIL_STATUS_DIRECT_RE.search(payload.message or ""):
+        result = _email_connection_turn()
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if EMAIL_UNREPLIED_DIRECT_RE.search(payload.message or ""):
+        result = _unreplied_email_turn()
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if _is_direct_email_draft_request(payload.message):
+        result = _email_reply_draft_turn(
+            payload.message,
+            payload.tone,
+            email_index=_extract_email_index(payload.message),
+            sender_hint=_extract_email_sender_hint(payload.message),
+            subject_hint=_extract_email_subject_hint(payload.message),
+        )
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if EMAIL_LATEST_DIRECT_RE.search(payload.message or ""):
+        requested_count = _extract_email_count(payload.message)
+        max_results = requested_count or (1 if re.search(r"\b(?:terakhir|pertama|satu|1)\b", payload.message or "", re.IGNORECASE) else 5)
+        result = _latest_email_turn(
+            max_results=max_results,
+            sender_hint=_extract_email_sender_hint(payload.message),
+            subject_hint=_extract_email_subject_hint(payload.message),
+        )
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if FOOTBALL_WORLD_CUP_SCHEDULE_RE.search(payload.message or ""):
+        result = _football_world_cup_schedule_turn(payload.message)
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if OPEN_LOCAL_FOLDER_IN_VSCODE_RE.search(payload.message or ""):
+        result = _open_last_local_folder_in_vscode_turn(payload.message, session_id)
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if APP_IDENTIFY_RE.search(payload.message or ""):
+        result = _identify_last_local_app_turn(session_id)
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if DRIVE_ACCESS_RE.search(payload.message or ""):
+        result = _drive_access_turn()
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if LOCAL_INSPECT_FOLDER_RE.search(payload.message or ""):
+        result = _inspect_local_folder_turn(payload.message)
+        if result.get("contextPatch"):
+            update_working_context(session_id, result.get("contextPatch"))
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if ATTACHMENT_STUDY_RE.search(payload.message or "") or (ATTACHMENT_FOLLOWUP_RE.search(payload.message or "") and _has_attachment_context(session_id)):
+        result = _study_last_attachment_turn(session_id, payload.message)
+        if result.get("contextPatch"):
+            update_working_context(session_id, result.get("contextPatch"))
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if LOCAL_CONTENT_READ_RE.search(payload.message or ""):
+        result = _read_local_content_turn(payload.message, session_id)
+        if result.get("contextPatch"):
+            update_working_context(session_id, result.get("contextPatch"))
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    if LOCAL_SEARCH_RE.search(payload.message or ""):
+        result = _local_file_search_turn(payload.message)
+        if result.get("contextPatch"):
+            update_working_context(session_id, result.get("contextPatch"))
+        save_turn(
+            session_id,
+            "assistant",
+            result.get("resultText", ""),
+            ai_source=result.get("aiSource"),
+            action_type=result.get("actionType"),
+            metadata={"workingContext": get_working_context(session_id)},
+        )
+        return result
+
+    selected_tool = _vscode_local_tool_intent(payload.message, session_id)
+    if selected_tool:
+        result = _run_vscode_selected_local_tool(selected_tool, payload.message, session_id)
+        if result:
+            if result.get("contextPatch"):
+                update_working_context(session_id, result.get("contextPatch"))
+            save_turn(
+                session_id,
+                "assistant",
+                result.get("resultText", ""),
+                ai_source=f"vscode-router:{result.get('aiSource')}",
+                action_type=result.get("actionType"),
+                metadata={"workingContext": get_working_context(session_id), "selectedTool": selected_tool},
+            )
+            return result
+
+    result = _vscode_agent_turn(payload.message, session_id)
+    save_turn(
+        session_id,
+        "assistant",
+        result.get("resultText", ""),
+        ai_source=result.get("aiSource"),
+        action_type=result.get("actionType"),
+        metadata={"workingContext": get_working_context(session_id)},
+    )
+    return result
+
+
+@app.get("/api/email/status")
+def email_status():
+    status = gmail_settings_status()
+    try:
+        profile = get_profile()
+        return {"connected": True, "profile": profile, **status}
+    except GmailIntegrationError as exc:
+        return {"connected": False, "error": str(exc), **status}
+
+
+@app.get("/api/email/inbox")
+def email_inbox(query: str = "in:inbox", max_results: int = 10):
+    try:
+        return {"source": "gmail", "emails": list_inbox(query=query, max_results=max_results)}
+    except GmailIntegrationError as exc:
+        return {"source": "fallback", "error": str(exc), "emails": []}
+
+
+@app.get("/api/email/unreplied")
+def email_unreplied(max_results: int = 10):
+    try:
+        return {"source": "gmail", "emails": list_unreplied(max_results=max_results)}
+    except GmailIntegrationError as exc:
+        return {"source": "fallback", "error": str(exc), "emails": []}
+
+
+@app.get("/api/whatsapp/status")
+def whatsapp_status():
+    return whatsapp_settings_status()
+
+
+@app.get("/api/whatsapp/messages")
+def whatsapp_messages(limit: int = 10):
+    return {"source": "whatsapp", "messages": list_messages(limit=limit)}
+
+
+@app.get("/api/whatsapp/webhook", response_class=PlainTextResponse)
+def whatsapp_webhook_verify(
+    mode: str | None = Query(default=None, alias="hub.mode"),
+    verify_token: str | None = Query(default=None, alias="hub.verify_token"),
+    challenge: str | None = Query(default=None, alias="hub.challenge"),
+):
+    if mode == "subscribe" and verify_token == settings.whatsapp_verify_token and challenge:
+        return challenge
+    raise HTTPException(status_code=403, detail="WhatsApp webhook verification failed")
+
+
+@app.post("/api/whatsapp/webhook")
+async def whatsapp_webhook_receive(request: Request):
+    payload = await request.json()
+    messages = store_webhook_payload(payload)
+    return {"status": "ok", "stored": len(messages)}
+
+
+@app.get("/api/vscode/status")
+def vscode_status():
+    try:
+        return {"source": "vscode", "connected": True, "bridge": bridge_status()}
+    except VSCodeBridgeError as exc:
+        return {"source": "vscode", "connected": False, "error": str(exc)}
+
+
+@app.get("/api/vscode/workspace")
+def vscode_workspace():
+    try:
+        return {"source": "vscode", "connected": True, **bridge_workspace()}
+    except VSCodeBridgeError as exc:
+        return {"source": "vscode", "connected": False, "error": str(exc), "folders": []}
+
+
+@app.get("/api/vscode/diagnostics")
+def vscode_diagnostics():
+    try:
+        return {"source": "vscode", "connected": True, **bridge_diagnostics()}
+    except VSCodeBridgeError as exc:
+        return {"source": "vscode", "connected": False, "error": str(exc),

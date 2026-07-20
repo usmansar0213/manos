@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard Manajemen Risiko Perusahaan</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Arial,sans-serif; }
+  body { background:#0f172a; color:#e2e8f0; padding:24px; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:24px; }
+  header h1 { font-size:1.5rem; color:#fff; }
+  header span { color:#94a3b8; font-size:.85rem; }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:24px; }
+  .kpi { background:#1e293b; border-radius:12px; padding:18px; border-left:4px solid #38bdf8; }
+  .kpi h3 { font-size:.8rem; color:#94a3b8; text-transform:uppercase; margin-bottom:8px; }
+  .kpi .val { font-size:1.8rem; font-weight:700; color:#fff; }
+  .kpi .delta { font-size:.8rem; margin-top:4px; }
+  .up { color:#4ade80; } .down { color:#f87171; }
+  .kpi.red { border-color:#ef4444; } .kpi.yellow { border-color:#facc15; } .kpi.green { border-color:#22c55e; }
+  .grid { display:grid; grid-template-columns:2fr 1fr; gap:16px; }
+  .card { background:#1e293b; border-radius:12px; padding:20px; }
+  .card h2 { font-size:1rem; color:#fff; margin-bottom:14px; }
+  .hero-visual svg { width:100%; height:auto; display:block; }
+  .matrix { display:grid; grid-template-columns:repeat(5,1fr); gap:4px; }
+  .cell { aspect-ratio:1.6; border-radius:6px; display:flex; align-items:center; justify-content:center; font-weight:700; color:#0f172a; font-size:.9rem; }
+  .axis { font-size:.7rem; color:#94a3b8; margin-top:8px; text-align:center; }
+  table { width:100%; border-collapse:collapse; font-size:.85rem; }
+  th { text-align:left; color:#94a3b8; font-weight:600; padding:8px; border-bottom:1px solid #334155; }
+  td { padding:10px 8px; border-bottom:1px solid #273449; }
+  .badge { padding:3px 10px; border-radius:99px; font-size:.75rem; font-weight:600; }
+  .b-high { background:#7f1d1d; color:#fecaca; }
+  .b-med { background:#713f12; color:#fde68a; }
+  .b-low { background:#14532d; color:#bbf7d0; }
+  .full { grid-column:1 / -1; }
+  @media (max-width:900px){ .kpis{grid-template-columns:repeat(2,1fr);} .grid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Dashboard Manajemen Risiko Perusahaan</h1>
+  <span>Periode: Q2 2025 &middot; Diperbarui: hari ini</span>
+</header>
+
+<section class="kpis">
+  <div class="kpi red"><h3>Risiko Tinggi</h3><div class="val">7</div><div class="delta down">▲ 2 dari bulan lalu</div></div>
+  <div class="kpi yellow"><h3>Risiko Sedang</h3><div class="val">18</div><div class="delta up">▼ 3 dari bulan lalu</div></div>
+  <div class="kpi green"><h3>Risiko Rendah</h3><div class="val">32</div><div class="delta up">▲ 5 termitigasi</div></div>
+  <div class="kpi"><h3>Skor Risiko Agregat</h3><div class="val">64 / 100</div><div class="delta up">Membaik +4 poin</div></div>
+</section>
+
+<div class="grid">
+  <div class="card hero-visual">
+    <h2>Tren Eksposur Risiko (6 Bulan Terakhir)</h2>
+    <svg viewBox="0 0 640 300" role="img" aria-label="Grafik tren risiko">
+      <defs>
+        <linearGradient id="g1" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity=".5"/>
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <!-- grid -->
+      <g stroke="#334155" stroke-width="1">
+        <line x1="50" y1="40" x2="620" y2="40"/><line x1="50" y1="100" x2="620" y2="100"/>
+        <line x1="50" y1="160" x2="620" y2="160"/><line x1="50" y1="220" x2="620" y2="220"/>
+      </g>
+      <g fill="#94a3b8" font-size="11">
+        <text x="15" y="44">80</text><text x="15" y="104">60</text>
+        <text x="15" y="164">40</text><text x="15" y="224">20</text>
+        <text x="60" y="255">Jan</text><text x="170" y="255">Feb</text><text x="280" y="255">Mar</text>
+        <text x="390" y="255">Apr</text><text x="500" y="255">Mei</text><text x="595" y="255">Jun</text>
+      </g>
+      <!-- area total risiko -->
+      <path d="M60,120 L175,95 L290,140 L405,110 L515,150 L605,170 L605,240 L60,240 Z" fill="url(#g1)"/>
+      <path d="M60,120 L175,95 L290,140 L405,110 L515,150 L605,170" fill="none" stroke="#38bdf8" stroke-width="3"/>
+      <!-- garis risiko tinggi -->
+      <path d="M60,190 L175,175 L290,200 L405,185 L515,205 L605,215" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-dasharray="6 4"/>
+      <g fill="#38bdf8">
+        <circle cx="60" cy="120" r="5"/><circle cx="175" cy="95" r="5"/><circle cx="290" cy="140" r="5"/>
+        <circle cx="405" cy="110" r="5"/><circle cx="515" cy="150" r="5"/><circle cx="605" cy="170" r="5"/>
+      </g>
+      <g font-size="12">
+        <rect x="440" y="18" width="12" height="12" fill="#38bdf8" rx="2"/><text x="458" y="28" fill="#e2e8f0">Skor total</text>
+        <rect x="540" y="18" width="12" height="12" fill="#ef4444" rx="2"/><text x="558" y="28" fill="#e2e8f0">Risiko tinggi</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="card">
+    <h2>Matriks Risiko 5×5</h2>
+    <div class="matrix">
+      <div class="cell" style="background:#facc15">3</div><div class="cell" style="background:#fb923c">1</div><div class="cell" style="background:#ef4444">2</div><div class="cell" style="background:#ef4444">1</div><div class="cell" style="background:#dc2626">1</div>
+      <div class="cell" style="background:#a3e635">2</div><div class="cell" style="background:#facc15">4</div><div class="cell" style="background:#fb923c">3</div><div class="cell" style="background:#ef4444">2</div><div class="cell" style="background:#ef4444">0</div>
+      <div class="cell" style="background:#4ade80">5</div><div class="cell" style="background:#a3e635">6</div><div class="cell" style="background:#facc15">4</div><div class="cell" style="background:#fb923c">2</div><div class="cell" style="background:#ef4444">1</div>
+      <div class="cell" style="background:#4ade80">7</div><div class="cell" style="background:#4ade80">4</div><div class="cell" style="background:#a3e635">3</div><div class="cell" style="background:#facc15">1</div><div class="cell" style="background:#fb923c">0</div>
+      <div class="cell" style="background:#22c55e">6</div><div class="cell" style="background:#4ade80">3</div><div class="cell" style="background:#4ade80">2</div><div class="cell" style="background:#a3e635">1</div><div class="cell" style="background:#facc15">0</div>
+    </div>
+    <div class="axis">Sumbu X: Dampak → &nbsp;|&nbsp; Sumbu Y: Kemungkinan ↑</div>
+  </div>
+
+  <div class="card full">
+    <h2>Daftar Risiko Utama</h2>
+    <table>
+      <tr><th>ID</th><th>Risiko</th><th>Kategori</th><th>Pemilik</th><th>Level</th><th>Status Mitigasi</th></tr>
+      <tr><td>R-001</td><td>Kebocoran data pelanggan</td><td>Siber</td><td>CISO</td><td><span class="badge b-high">Tinggi</span></td><td>Dalam proses (70%)</td></tr>
+      <tr><td>R-002</td><td>Fluktuasi nilai tukar</td><td>Keuangan</td><td>CFO</td><td><span class="badge b-high">Tinggi</span></td><td>Hedging aktif</td></tr>
+      <tr><td>R-003</td><td>Gangguan rantai pasok</td><td>Operasional</td><td>COO</td><td><span class="badge b-med">Sedang</span></td><td>Diversifikasi vendor</td></tr>
+      <tr><td>R-004</td><td>Ketidakpatuhan regulasi baru</td><td>Kepatuhan</td><td>Legal</td><td><span class="badge b-med">Sedang</span></td><td>Audit terjadwal</td></tr>
+      <tr><td>R-005</td><td>Turnover karyawan kunci</td><td>SDM</td><td>CHRO</td><td><span class="badge b-low">Rendah</span></td><td>Program retensi</td></tr>
+    </table>
+  </div>
+</div>
+</body>
+</html>

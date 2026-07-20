@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Pengembangan Bisnis Perusahaan</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#0f1420; font-family:'Segoe UI',Arial,sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; }
+  .deck { width:min(96vw, 170vh); aspect-ratio:16/9; position:relative; box-shadow:0 20px 60px rgba(0,0,0,.6); border-radius:12px; overflow:hidden; }
+  .slide { position:absolute; inset:0; display:none; flex-direction:column; justify-content:center; padding:6% 8%; color:#1c2333; background:linear-gradient(135deg,#f5f7fb 0%,#e8edf7 100%); }
+  .slide.active { display:flex; }
+  .slide.dark { background:linear-gradient(135deg,#12203c 0%,#1f3a6e 100%); color:#fff; }
+  .kicker { font-size:1.1vw; letter-spacing:.3em; text-transform:uppercase; color:#2f6fed; font-weight:700; margin-bottom:1.2vw; }
+  .dark .kicker { color:#7fb3ff; }
+  h1 { font-size:3.6vw; line-height:1.15; }
+  h2 { font-size:2.6vw; margin-bottom:2vw; }
+  p, li { font-size:1.4vw; line-height:1.6; }
+  ul { margin-left:1.6vw; }
+  li { margin-bottom:.8vw; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:2vw; }
+  .card { background:#fff; border-radius:.8vw; padding:1.6vw; box-shadow:0 4px 14px rgba(20,40,90,.1); border-top:.3vw solid #2f6fed; }
+  .card h3 { font-size:1.5vw; margin-bottom:.6vw; color:#1f3a6e; }
+  .dark .card { background:rgba(255,255,255,.08); color:#fff; border-top-color:#7fb3ff; }
+  .dark .card h3 { color:#aecdff; }
+  .accent { width:5vw; height:.4vw; background:#2f6fed; border-radius:2px; margin:1.5vw 0; }
+  .toolbar { position:absolute; bottom:1.2vw; right:1.4vw; display:flex; gap:.6vw; z-index:10; }
+  .toolbar button { background:#2f6fed; color:#fff; border:none; border-radius:.5vw; padding:.5vw 1vw; font-size:.95vw; cursor:pointer; }
+  .toolbar button:hover { background:#1e54c8; }
+  .pagenum { position:absolute; bottom:1.4vw; left:1.6vw; font-size:1vw; color:#6b7690; z-index:10; }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+
+  <section class="slide dark active">
+    <div class="kicker">Presentasi Strategis</div>
+    <h1>Pengembangan Bisnis Perusahaan</h1>
+    <div class="accent"></div>
+    <p>Strategi pertumbuhan berkelanjutan untuk meningkatkan daya saing dan nilai perusahaan.</p>
+    <p style="margin-top:2vw;opacity:.7;">Tim Business Development • 2025</p>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Agenda</div>
+    <h2>Apa yang Akan Dibahas</h2>
+    <ul>
+      <li>Kondisi bisnis saat ini & analisis pasar</li>
+      <li>Visi, misi, dan tujuan pengembangan</li>
+      <li>Strategi pertumbuhan (produk, pasar, kemitraan)</li>
+      <li>Transformasi digital & inovasi</li>
+      <li>Roadmap, KPI, dan mitigasi risiko</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Latar Belakang</div>
+    <h2>Kondisi Bisnis Saat Ini</h2>
+    <div class="grid">
+      <div class="card"><h3>Kekuatan</h3><p>Basis pelanggan loyal, brand yang dikenal, tim berpengalaman.</p></div>
+      <div class="card"><h3>Kelemahan</h3><p>Proses manual, ketergantungan pada segmen pasar tunggal.</p></div>
+      <div class="card"><h3>Peluang</h3><p>Digitalisasi, pasar regional baru, tren kebutuhan pelanggan.</p></div>
+      <div class="card"><h3>Ancaman</h3><p>Kompetitor agresif, perubahan regulasi, disrupsi teknologi.</p></div>
+    </div>
+  </section>
+
+  <section class="slide dark">
+    <div class="kicker">Arah Strategis</div>
+    <h2>Visi & Tujuan Pengembangan</h2>
+    <div class="accent"></div>
+    <ul>
+      <li>Menjadi pemimpin pasar di segmen utama dalam 3 tahun</li>
+      <li>Pertumbuhan pendapatan 25% per tahun</li>
+      <li>Diversifikasi portofolio produk & layanan</li>
+      <li>Meningkatkan kepuasan pelanggan (NPS &gt; 60)</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Strategi 1</div>
+    <h2>Pengembangan Produk & Layanan</h2>
+    <div class="grid">
+      <div class="card"><h3>Inovasi Produk</h3><p>Riset kebutuhan pelanggan dan peluncuran fitur baru setiap kuartal.</p></div>
+      <div class="card"><h3>Peningkatan Kualitas</h3><p>Standarisasi proses dan quality assurance berkelanjutan.</p></div>
+      <div class="card"><h3>Bundling & Layanan Tambahan</h3><p>Paket layanan bernilai tambah untuk meningkatkan pendapatan per pelanggan.</p></div>
+      <div class="card"><h3>Feedback Loop</h3><p>Sistem umpan balik pelanggan sebagai dasar pengembangan.</p></div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Strategi 2</div>
+    <h2>Ekspansi Pasar</h2>
+    <ul>
+      <li><strong>Penetrasi pasar:</strong> memperdalam pangsa di segmen eksisting</li>
+      <li><strong>Ekspansi geografis:</strong> masuk ke kota/negara baru secara bertahap</li>
+      <li><strong>Segmen baru:</strong> menyasar UMKM dan korporasi menengah</li>
+      <li><strong>Kanal digital:</strong> e-commerce, marketplace, dan pemasaran online</li>
+    </ul>
+  </section>
+
+  <section class="slide dark">
+    <div class="kicker">Strategi 3</div>
+    <h2>Kemitraan & Transformasi Digital</h2>
+    <div class="grid">
+      <div class="card"><h3>Aliansi Strategis</h3><p>Kolaborasi dengan mitra distribusi dan penyedia teknologi.</p></div>
+      <div class="card"><h3>Digitalisasi Operasional</h3><p>Otomasi proses inti untuk efisiensi biaya 15–20%.</p></div>
+      <div class="card"><h3>Data & Analitik</h3><p>Pengambilan keputusan berbasis data pelanggan dan pasar.</p></div>
+      <div class="card"><h3>Pengembangan SDM</h3><p>Pelatihan keterampilan digital dan budaya inovasi.</p></div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Rencana Eksekusi</div>
+    <h2>Roadmap 3 Tahun</h2>
+    <ul>
+      <li><strong>Tahun 1:</strong> Fondasi — digitalisasi proses, riset pasar, pilot produk baru</li>
+      <li><strong>Tahun 2:</strong> Akselerasi — ekspansi 3 wilayah baru, kemitraan strategis</li>
+      <li><strong>Tahun 3:</strong> Skala — kepemimpinan pasar, diversifikasi penuh portofolio</li>
+    </ul>
+  </section>
+
+  <section class="slide">
+    <div class="kicker">Pengukuran</div>
+    <h2>KPI & Mitigasi Risiko</h2>
+    <div class="grid">
+      <div class="card"><h3>KPI Utama</h3><p>Pertumbuhan revenue 25%/tahun, margin +5 poin, NPS &gt; 60, churn &lt; 5%.</p></div>
+      <div class="card"><h3>Risiko Pasar</h3><p>Diversifikasi segmen & monitoring kompetitor berkala.</p></div>
+      <div class="card"><h3>Risiko Operasional</h3><p>SOP, kontrol kualitas, dan rencana kontinjensi.</p></div>
+      <div class="card"><h3>Risiko Finansial</h3><p>Pengelolaan arus kas dan pendanaan bertahap.</p></div>
+    </div>
+  </section>
+
+  <section class="slide dark">
+    <div class="kicker">Penutup</div>
+    <h1>Bergerak Menuju Pertumbuhan</h1>
+    <div class="accent"></div>
+    <p>Dengan strategi yang terukur, eksekusi disiplin, dan tim yang solid, perusahaan siap mencapai pertumbuhan berkelanjutan.</p>
+    <p style="margin-top:2vw;opacity:.7;">Terima kasih — Sesi Diskusi & Tanya Jawab</p>
+  </section>
+
+  <div class="pagenum" id="pagenum">1 / 10</div>
+  <div class="toolbar">
+    <button id="prevBtn">◀ Prev</button>
+    <button id="nextBtn">Next ▶</button>
+    <button id="fsBtn">Fullscreen</button>
+    <button id="dlBtn">Download HTML</button>
+  </div>
+</div>
+
+<script>
+  var slides = document.querySelectorAll('.slide');
+  var idx = 0;
+  function show(i) {
+    idx = (i + slides.length) % slides.length;
+    slides.forEach(function(s, n){ s.classList.toggle('active', n === idx); });
+    document.getElementById('pagenum').textContent = (idx + 1) + ' / ' + slides.length;
+  }
+  document.getElementById('prevBtn').onclick = function(){ show(idx - 1); };
+  document.getElementById('nextBtn').onclick = function(){ show(idx + 1); };
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowLeft') show(idx - 1);
+    if (e.key === 'ArrowRight') show(idx + 1);
+  });
+  document.getElementById('fsBtn').onclick = function(){
+    var d = document.getElementById('deck');
+    if (!document.fullscreenElement) d.requestFullscreen();
+    else document.exitFullscreen();
+  };
+  document.getElementById('dlBtn').onclick = function(){
+    var blob = new Blob([document.documentElement.outerHTML], {type:'text/html'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'pengembangan-bisnis.html';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  show(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+# Ignore files not needed for Cloud Run source deploy
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+
+.venv/
+venv/
+
+.env
+.env.*
+
+*.log
+*.out
+*.err
+
+tests/
+scripts/
+
+# Local-only runtime/state
+data/
+public/
+workspace/
+
+# Editor and VCS
+.vscode/
+.idea/
+.git/
+.gitignore

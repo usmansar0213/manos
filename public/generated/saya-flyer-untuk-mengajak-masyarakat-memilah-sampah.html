@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flyer Pilah Sampah</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #e8e8e8;
+    display: flex;
+    justify-content: center;
+    padding: 20px;
+  }
+  .flyer {
+    width: 600px;
+    background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 100%);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.2);
+  }
+  .header {
+    background: linear-gradient(135deg, #16a34a, #15803d);
+    color: white;
+    text-align: center;
+    padding: 40px 30px 30px;
+  }
+  .header .icon { font-size: 60px; }
+  .header h1 { font-size: 34px; margin-top: 10px; letter-spacing: 1px; }
+  .header p { margin-top: 8px; font-size: 16px; opacity: 0.95; }
+  .content { padding: 30px; }
+  .intro {
+    text-align: center;
+    font-size: 16px;
+    color: #374151;
+    margin-bottom: 25px;
+    line-height: 1.6;
+  }
+  .bins {
+    display: flex;
+    gap: 15px;
+    margin-bottom: 30px;
+  }
+  .bin {
+    flex: 1;
+    border-radius: 12px;
+    padding: 20px 15px;
+    text-align: center;
+    color: white;
+  }
+  .bin .emoji { font-size: 36px; }
+  .bin h3 { margin: 10px 0 6px; font-size: 16px; }
+  .bin p { font-size: 12px; line-height: 1.5; opacity: 0.95; }
+  .bin.green { background: #22c55e; }
+  .bin.yellow { background: #eab308; }
+  .bin.red { background: #ef4444; }
+  .steps {
+    background: #f0fdf4;
+    border: 2px dashed #16a34a;
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 25px;
+  }
+  .steps h2 { color: #15803d; font-size: 18px; margin-bottom: 12px; text-align: center; }
+  .steps ol { padding-left: 25px; color: #374151; font-size: 14px; line-height: 1.9; }
+  .cta {
+    background: #15803d;
+    color: white;
+    text-align: center;
+    padding: 25px 30px;
+  }
+  .cta h2 { font-size: 22px; margin-bottom: 8px; }
+  .cta p { font-size: 14px; opacity: 0.9; }
+</style>
+</head>
+<body>
+  <div class="flyer">
+    <div class="header">
+      <div class="icon">♻️</div>
+      <h1>AYO PILAH SAMPAH!</h1>
+      <p>Mulai dari rumah, untuk bumi yang lebih sehat</p>
+    </div>
+    <div class="content">
+      <p class="intro">
+        Setiap hari kita menghasilkan sampah. Dengan memilah sampah,
+        kita membantu proses daur ulang, mengurangi pencemaran,
+        dan menciptakan lingkungan yang bersih.
+      </p>
+      <div class="bins">
+        <div class="bin green">
+          <div class="emoji">🍃</div>
+          <h3>ORGANIK</h3>
+          <p>Sisa makanan, daun, kulit buah — bisa jadi kompos!</p>
+        </div>
+        <div class="bin yellow">
+          <div class="emoji">🧴</div>
+          <h3>ANORGANIK</h3>
+          <p>Plastik, kertas, kaleng, botol — bisa didaur ulang!</p>
+        </div>
+        <div class="bin red">
+          <div class="emoji">⚠️</div>
+          <h3>B3 / BERBAHAYA</h3>
+          <p>Baterai, lampu, obat kedaluwarsa — perlu penanganan khusus!</p>
+        </div>
+      </div>
+      <div class="steps">
+        <h2>Langkah Mudah Memilah Sampah</h2>
+        <ol>
+          <li>Sediakan minimal 3 tempat sampah di rumah.</li>
+          <li>Pisahkan sampah sesuai jenisnya sejak awal.</li>
+          <li>Bersihkan sampah anorganik sebelum dibuang.</li>
+          <li>Manfaatkan sampah organik menjadi kompos.</li>
+          <li>Setorkan sampah daur ulang ke bank sampah terdekat.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="cta">
+      <h2>🌍 Sampah Terpilah, Bumi Terjaga!</h2>
+      <p>Mulai hari ini, jadilah bagian dari perubahan.</p>
+    </div>
+  </div>
+</body>
+</html>
